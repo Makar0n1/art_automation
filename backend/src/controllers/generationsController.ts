@@ -13,7 +13,9 @@ import { logger } from '../utils/logger.js';
 import { publishSocketEvent } from '../utils/redis.js';
 import { assembleArticleFromBlocks } from '../utils/articleAssembly.js';
 import { OpenRouterService } from '../services/OpenRouterService.js';
+import { GoogleDocsService } from '../services/GoogleDocsService.js';
 import { decrypt } from '../services/CryptoService.js';
+import { config } from '../utils/config.js';
 
 /**
  * Create new generation
@@ -835,6 +837,90 @@ export const revertSeo = async (req: AuthenticatedRequest, res: Response<ApiResp
     } else {
       logger.error('Revert SEO error', { error });
       res.status(500).json({ success: false, error: 'Failed to revert SEO metadata' });
+    }
+  }
+};
+
+/**
+ * Export a completed article to Google Docs
+ * POST /api/generations/:id/export-google-doc
+ * Creates a native Google Doc in the user's "SEO Articles" folder (or updates the
+ * existing one if this generation was exported before). Works for old articles too.
+ */
+export const exportGoogleDoc = async (req: AuthenticatedRequest, res: Response<ApiResponse>) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.userId;
+    if (!userId) throw new AppError('User not found', 404);
+
+    const generation = await Generation.findOne({ _id: id, userId });
+    if (!generation) throw new AppError('Generation not found', 404);
+
+    const article = generation.article || generation.generatedArticle || '';
+    if (!article.trim()) throw new AppError('This generation has no article to export', 400);
+
+    const user = await User.findById(userId);
+    const oauth = user?.apiKeys?.googleOAuth;
+    if (!oauth?.isConnected || !oauth?.refreshToken || !oauth?.clientId || !oauth?.clientSecret) {
+      throw new AppError('Google account not connected. Connect it in Settings first.', 400);
+    }
+
+    const clientSecret = decrypt(oauth.clientSecret);
+    const refreshToken = decrypt(oauth.refreshToken);
+    const base = config.urls.publicApi || `${req.protocol}://${req.get('host')}`;
+    const redirectUri = `${base}/api/settings/google-oauth/callback`;
+
+    const service = new GoogleDocsService(oauth.clientId, clientSecret, refreshToken, redirectUri);
+
+    const title = generation.seoTitle || generation.config.mainKeyword;
+    const description = generation.seoDescription || '';
+    const docName = (generation.seoTitle || generation.config.mainKeyword || 'Article').slice(0, 120);
+
+    let result;
+    try {
+      result = await service.exportArticle({
+        title,
+        description,
+        articleMarkdown: article,
+        docName,
+        folderId: oauth.folderId || undefined,
+        existingFileId: generation.googleDoc?.fileId,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // Refresh token revoked/expired — mark disconnected so the UI prompts a reconnect.
+      if (/invalid_grant|unauthorized|invalid_token|token has been expired or revoked/i.test(msg)) {
+        await User.findByIdAndUpdate(userId, {
+          'apiKeys.googleOAuth.isConnected': false,
+          'apiKeys.googleOAuth.refreshToken': '',
+        });
+        throw new AppError('Google authorization expired. Please reconnect in Settings.', 400);
+      }
+      logger.error('Google Docs export failed', { error: err });
+      throw new AppError('Failed to export to Google Docs. Please try again.', 502);
+    }
+
+    // Persist the doc link + cache the folder id for next time.
+    await Generation.findByIdAndUpdate(id, {
+      $set: {
+        googleDoc: { fileId: result.fileId, url: result.url, exportedAt: new Date() },
+      },
+    });
+    if (result.folderId && result.folderId !== oauth.folderId) {
+      await User.findByIdAndUpdate(userId, { 'apiKeys.googleOAuth.folderId': result.folderId });
+    }
+
+    res.json({
+      success: true,
+      data: { url: result.url, fileId: result.fileId, updated: result.updated },
+      message: result.updated ? 'Google Doc updated' : 'Google Doc created',
+    });
+  } catch (error) {
+    if (error instanceof AppError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+    } else {
+      logger.error('Export Google Doc error', { error });
+      res.status(500).json({ success: false, error: 'Failed to export to Google Docs' });
     }
   }
 };

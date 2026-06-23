@@ -79,6 +79,9 @@ services:
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - TRUST_PROXY=true
+      # Google Docs export (OAuth) — public URLs for redirect + post-consent return
+      - PUBLIC_API_URL=https://${API_DOMAIN}
+      - FRONTEND_URL=https://${FRONTEND_DOMAIN}
     networks:
       - seo_network
     healthcheck:

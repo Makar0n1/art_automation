@@ -293,6 +293,14 @@ const GenerationSchema = new Schema<IGeneration>(
     seoDescription: { type: String }, // SEO meta description (max 160 chars)
     seoTitleHistory: [{ type: String }],
     seoDescriptionHistory: [{ type: String }],
+    // Google Docs export (set after a successful export)
+    googleDoc: {
+      type: new Schema({
+        fileId: { type: String, required: true },
+        url: { type: String, required: true },
+        exportedAt: { type: Date, default: Date.now },
+      }, { _id: false }),
+    },
     // Cost analytics
     tokenUsage: {
       type: new Schema({

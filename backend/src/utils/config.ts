@@ -25,6 +25,10 @@ const envSchema = z.object({
   ENCRYPTION_KEY: z.string().length(64).optional(), // 32-byte hex key for AES-256 (optional, derived from JWT_SECRET if not set)
   MAX_CONCURRENT_GENERATIONS: z.string().default('5'),
   WORKER_CONCURRENCY: z.string().default('2'),
+  // Public-facing URLs used for Google OAuth redirect + post-consent redirect.
+  // Optional: if unset, derived from the incoming request at runtime.
+  PUBLIC_API_URL: z.string().optional(),  // e.g. https://api.example.com (no trailing slash)
+  FRONTEND_URL: z.string().optional(),    // e.g. https://app.example.com (no trailing slash)
 });
 
 /**
@@ -71,6 +75,10 @@ export const config = {
   },
   worker: {
     concurrency: parseInt(env.WORKER_CONCURRENCY, 10),
+  },
+  urls: {
+    publicApi: env.PUBLIC_API_URL?.replace(/\/$/, '') || undefined,
+    frontend: env.FRONTEND_URL?.replace(/\/$/, '') || undefined,
   },
 } as const;
 

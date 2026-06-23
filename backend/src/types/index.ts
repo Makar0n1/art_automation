@@ -96,6 +96,16 @@ export interface ApiKeysConfig {
     isValid: boolean;
     lastChecked?: Date;
   };
+  // Google OAuth (Drive/Docs export) — separate from the read-only `google` KG API key
+  googleOAuth?: {
+    clientId: string;
+    clientSecret: string;   // encrypted
+    refreshToken: string;   // encrypted
+    connectedEmail?: string;
+    folderId?: string;      // cached "SEO Articles" Drive folder id
+    isConnected: boolean;
+    connectedAt?: Date;
+  };
 }
 
 /**
@@ -307,6 +317,12 @@ export interface IGeneration extends Document {
   seoDescription?: string; // SEO meta description (max 160 chars)
   seoTitleHistory?: string[];
   seoDescriptionHistory?: string[];
+  // Google Docs export
+  googleDoc?: {
+    fileId: string;
+    url: string;
+    exportedAt: Date;
+  };
   // Cost analytics
   tokenUsage?: { promptTokens: number; completionTokens: number; totalTokens: number };
   modelPricing?: { prompt: string; completion: string };

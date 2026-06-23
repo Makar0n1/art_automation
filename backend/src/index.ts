@@ -24,6 +24,7 @@ import { getRedisSubscriber, getRedisClient, REDIS_CHANNELS, SocketEventMessage,
 import {
   authRoutes,
   apiKeysRoutes,
+  googleOAuthRoutes,
   projectsRoutes,
   generationsRoutes,
 } from './routes/index.js';
@@ -197,6 +198,7 @@ app.use(metricsMiddleware);
  */
 app.use('/api/auth', authRoutes);
 app.use('/api/settings/api-keys', apiKeysRoutes);
+app.use('/api/settings/google-oauth', googleOAuthRoutes);
 app.use('/api/projects', projectsRoutes);
 app.use('/api/generations', generationsRoutes);
 

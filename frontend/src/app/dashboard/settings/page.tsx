@@ -23,6 +23,9 @@ import {
   Edit3,
   Shield,
   Search,
+  FileText,
+  Link2,
+  Unlink,
 } from 'lucide-react';
 
 import {
@@ -33,11 +36,11 @@ import {
   Badge,
   Modal,
 } from '@/components/ui';
-import { apiKeysApi, authApi } from '@/lib/api';
-import { MaskedApiKeys } from '@/types';
+import { apiKeysApi, authApi, googleOAuthApi } from '@/lib/api';
+import { MaskedApiKeys, GoogleOAuthStatus } from '@/types';
 import { formatDate } from '@/lib/utils';
 
-type EditMode = 'openRouter' | 'supabase' | 'firecrawl' | 'google' | null;
+type EditMode = 'openRouter' | 'supabase' | 'firecrawl' | 'google' | 'googleOAuth' | null;
 
 export default function SettingsPage() {
   const [maskedKeys, setMaskedKeys] = useState<MaskedApiKeys | null>(null);
@@ -62,6 +65,11 @@ export default function SettingsPage() {
   const supabaseForm = useForm({ defaultValues: { url: '', secretKey: '' } });
   const firecrawlForm = useForm({ defaultValues: { apiKey: '' } });
   const googleForm = useForm({ defaultValues: { apiKey: '' } });
+  const googleOAuthForm = useForm({ defaultValues: { clientId: '', clientSecret: '' } });
+
+  const [googleStatus, setGoogleStatus] = useState<GoogleOAuthStatus | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [showGoogleSecret, setShowGoogleSecret] = useState(false);
 
   const fetchMaskedKeys = async () => {
     try {
@@ -87,9 +95,29 @@ export default function SettingsPage() {
     }
   };
 
+  const fetchGoogleStatus = async () => {
+    try {
+      const response = await googleOAuthApi.getStatus();
+      if (response.success) setGoogleStatus(response.data as GoogleOAuthStatus);
+    } catch {
+      console.error('Failed to fetch Google status');
+    }
+  };
+
   useEffect(() => {
     fetchMaskedKeys();
     fetchPinStatus();
+    fetchGoogleStatus();
+    // Handle the OAuth callback result (?google=connected|denied|error)
+    const params = new URLSearchParams(window.location.search);
+    const googleResult = params.get('google');
+    if (googleResult) {
+      if (googleResult === 'connected') toast.success('Google account connected');
+      else if (googleResult === 'denied') toast.error('Google authorization was cancelled');
+      else toast.error('Google authorization failed. Please try again.');
+      window.history.replaceState({}, '', '/dashboard/settings');
+      fetchGoogleStatus();
+    }
     // Restore PIN session token from localStorage (persists across navigation)
     const storedToken = localStorage.getItem('pinSessionToken');
     const storedAt = localStorage.getItem('pinSessionTokenSetAt');
@@ -177,6 +205,7 @@ export default function SettingsPage() {
     supabaseForm.reset();
     firecrawlForm.reset();
     googleForm.reset();
+    googleOAuthForm.reset();
   };
 
   const saveOpenRouter = async (data: { apiKey: string }) => {
@@ -298,6 +327,52 @@ export default function SettingsPage() {
       fetchMaskedKeys();
     } catch { toast.error('Test failed'); }
     finally { setTestingKey(null); }
+  };
+
+  const saveGoogleOAuthCredentials = async (data: { clientId: string; clientSecret: string }) => {
+    if (!data.clientId || !data.clientSecret) { toast.error('Enter both Client ID and Secret'); return; }
+    try {
+      const response = await googleOAuthApi.saveCredentials(data.clientId, data.clientSecret, pinSessionToken || undefined);
+      if (response.success) {
+        toast.success('Credentials saved. Click Connect to authorize.');
+        googleOAuthForm.reset(); setEditMode(null); fetchGoogleStatus();
+      } else { toast.error(response.error || 'Failed to save credentials'); }
+    } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 403) {
+        setPinSessionToken(null);
+        localStorage.removeItem('pinSessionToken');
+        localStorage.removeItem('pinSessionTokenSetAt');
+        toast.error('PIN session expired. Please verify your PIN again.');
+        setEditMode(null);
+      } else { toast.error('Failed to save credentials'); }
+    }
+  };
+
+  const connectGoogle = async () => {
+    setGoogleBusy(true);
+    try {
+      const response = await googleOAuthApi.getAuthorizeUrl();
+      const url = (response.data as { url?: string })?.url;
+      if (response.success && url) {
+        window.location.href = url; // full-page redirect to Google consent
+      } else {
+        toast.error(response.error || 'Failed to start Google authorization');
+        setGoogleBusy(false);
+      }
+    } catch {
+      toast.error('Failed to start Google authorization');
+      setGoogleBusy(false);
+    }
+  };
+
+  const disconnectGoogle = async () => {
+    setGoogleBusy(true);
+    try {
+      const response = await googleOAuthApi.disconnect();
+      if (response.success) { toast.success('Google disconnected'); fetchGoogleStatus(); }
+      else toast.error(response.error || 'Failed to disconnect');
+    } catch { toast.error('Failed to disconnect'); }
+    finally { setGoogleBusy(false); }
   };
 
   const StatusBadge = ({ isConfigured, isValid, lastChecked }: { isConfigured: boolean; isValid: boolean; lastChecked?: string | null }) => {
@@ -667,6 +742,101 @@ export default function SettingsPage() {
                 Save
               </Button>
             </div>
+          </form>
+        )}
+      </Card>
+
+      {/* Google Docs Export (OAuth) */}
+      <Card className="card-shine shrink-0 !p-4">
+        <div className="flex items-center gap-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-100 dark:bg-sky-900/30">
+            <FileText className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-gray-900 dark:text-white">Google Docs Export</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">Export articles to your Drive</span>
+            </div>
+            <div className="flex items-center gap-3 text-sm">
+              <span className="text-gray-600 dark:text-gray-300">
+                {googleStatus?.isConnected
+                  ? <>Connected{googleStatus.connectedEmail ? ` as ${googleStatus.connectedEmail}` : ''}</>
+                  : googleStatus?.hasCredentials
+                    ? 'Credentials saved — not connected'
+                    : '---'}
+              </span>
+            </div>
+          </div>
+          {googleStatus && (
+            googleStatus.isConnected
+              ? <Badge variant="success" size="sm"><Check className="mr-1 h-3.5 w-3.5" />Connected</Badge>
+              : googleStatus.hasCredentials
+                ? <Badge variant="default" size="sm">Not Connected</Badge>
+                : <Badge variant="default" size="sm">Not Configured</Badge>
+          )}
+          <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => handleEditClick('googleOAuth')} leftIcon={<Edit3 className="h-3.5 w-3.5" />}>
+              {googleStatus?.hasCredentials ? 'Change' : 'Add'}
+            </Button>
+            {googleStatus?.hasCredentials && (
+              <Button
+                size="sm"
+                onClick={connectGoogle}
+                disabled={googleBusy}
+                leftIcon={googleBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+              >
+                {googleStatus.isConnected ? 'Reconnect' : 'Connect'}
+              </Button>
+            )}
+            {googleStatus?.isConnected && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={disconnectGoogle}
+                disabled={googleBusy}
+                leftIcon={<Unlink className="h-3.5 w-3.5" />}
+              >
+                Disconnect
+              </Button>
+            )}
+          </div>
+        </div>
+        {editMode === 'googleOAuth' && (
+          <form onSubmit={googleOAuthForm.handleSubmit(saveGoogleOAuthCredentials)} className="mt-3 border-t border-gray-100/60 pt-3 dark:border-gray-700/30">
+            <div className="flex items-end gap-3">
+              <div className="flex-1">
+                <Input
+                  label="OAuth Client ID"
+                  type="text"
+                  placeholder="xxxxx.apps.googleusercontent.com"
+                  {...googleOAuthForm.register('clientId')}
+                  autoFocus
+                />
+              </div>
+              <div className="relative flex-1">
+                <Input
+                  label="OAuth Client Secret"
+                  type={showGoogleSecret ? 'text' : 'password'}
+                  placeholder="GOCSPX-..."
+                  {...googleOAuthForm.register('clientSecret')}
+                  className="pr-12"
+                />
+                <button
+                  type="button"
+                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
+                  onClick={() => setShowGoogleSecret((s) => !s)}
+                >
+                  {showGoogleSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              <Button size="sm" variant="secondary" onClick={handleCancelEdit}>Cancel</Button>
+              <Button size="sm" onClick={googleOAuthForm.handleSubmit(saveGoogleOAuthCredentials)} disabled={googleOAuthForm.formState.isSubmitting}>
+                Save
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              Create an OAuth client (type “Web application”) in Google Cloud Console with the redirect URI pointing to <span className="font-mono">/api/settings/google-oauth/callback</span> on this server.
+            </p>
           </form>
         )}
       </Card>

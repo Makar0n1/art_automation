@@ -4,13 +4,16 @@
  * @module controllers/apiKeysController
  */
 
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import { User, PinAttempt } from '../models/index.js';
 import { AuthenticatedRequest, ApiResponse } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { generatePinSessionToken, verifyPinSessionToken } from '../middleware/auth.js';
 import { ApiKeyValidator } from '../services/ApiKeyValidator.js';
 import { encrypt, decrypt, maskSensitiveData } from '../services/CryptoService.js';
+import { generateAuthUrl, exchangeCodeForTokens } from '../services/GoogleDocsService.js';
+import { config } from '../utils/config.js';
 import { logger } from '../utils/logger.js';
 
 const MAX_PIN_ATTEMPTS = 3;
@@ -638,6 +641,217 @@ export const testGoogle = async (
  * GET /api/settings/api-keys
  */
 export const getApiKeysStatus = getMaskedApiKeys;
+
+// ─── Google OAuth (Drive/Docs export) ─────────────────────────────────────────
+
+const GOOGLE_STATE_TYPE = 'google_oauth_state';
+
+/** Build the OAuth redirect URI (must match a URI registered in Google Cloud). */
+const getGoogleRedirectUri = (req: Request): string => {
+  const base = config.urls.publicApi || `${req.protocol}://${req.get('host')}`;
+  return `${base}/api/settings/google-oauth/callback`;
+};
+
+/** Where the browser is sent back to after consent. */
+const getFrontendSettingsUrl = (req: Request, query: string): string => {
+  // The callback is hit by Google's redirect (no Origin header), so prefer the
+  // explicit FRONTEND_URL. Fall back to localhost:3000 in dev, then the request host.
+  const base = config.urls.frontend
+    || (config.server.isDev ? 'http://localhost:3000' : undefined)
+    || req.get('origin')
+    || `${req.protocol}://${req.get('host')}`;
+  return `${base}/dashboard/settings${query}`;
+};
+
+/**
+ * Get Google OAuth connection status
+ * GET /api/settings/google-oauth/status
+ */
+export const getGoogleOAuthStatus = async (
+  req: AuthenticatedRequest,
+  res: Response<ApiResponse>
+) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) throw new AppError('User not found', 404);
+
+    const user = await User.findById(userId);
+    const oauth = user?.apiKeys?.googleOAuth;
+
+    res.json({
+      success: true,
+      data: {
+        hasCredentials: !!(oauth?.clientId && oauth?.clientSecret),
+        isConnected: !!oauth?.isConnected,
+        connectedEmail: oauth?.connectedEmail || '',
+        connectedAt: oauth?.connectedAt,
+      },
+    });
+  } catch (error) {
+    if (error instanceof AppError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+    } else {
+      logger.error('Get Google OAuth status error', { error });
+      res.status(500).json({ success: false, error: 'Failed to get Google OAuth status' });
+    }
+  }
+};
+
+/**
+ * Save Google OAuth client credentials (Client ID + Secret)
+ * PUT /api/settings/google-oauth/credentials
+ */
+export const updateGoogleOAuthCredentials = async (
+  req: AuthenticatedRequest,
+  res: Response<ApiResponse>
+) => {
+  try {
+    const userId = req.user?.userId;
+    const { clientId, clientSecret, pinSessionToken } = req.body;
+
+    if (!userId) throw new AppError('User not found', 404);
+    if (!clientId || !clientSecret) throw new AppError('Client ID and Client Secret are required', 400);
+
+    await requirePinSession(userId, pinSessionToken);
+
+    // Saving new credentials invalidates any existing connection.
+    await User.findByIdAndUpdate(userId, {
+      'apiKeys.googleOAuth.clientId': clientId.trim(),
+      'apiKeys.googleOAuth.clientSecret': encrypt(clientSecret.trim()),
+      'apiKeys.googleOAuth.refreshToken': '',
+      'apiKeys.googleOAuth.connectedEmail': '',
+      'apiKeys.googleOAuth.isConnected': false,
+      'apiKeys.googleOAuth.connectedAt': null,
+    });
+
+    logger.info(`Google OAuth credentials updated for user ${userId}`);
+    res.json({ success: true, message: 'Credentials saved. Click Connect to authorize.' });
+  } catch (error) {
+    if (error instanceof AppError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+    } else {
+      logger.error('Update Google OAuth credentials error', { error });
+      res.status(500).json({ success: false, error: 'Failed to save credentials' });
+    }
+  }
+};
+
+/**
+ * Get the Google consent URL to start authorization
+ * GET /api/settings/google-oauth/authorize
+ */
+export const getGoogleOAuthAuthorizeUrl = async (
+  req: AuthenticatedRequest,
+  res: Response<ApiResponse>
+) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) throw new AppError('User not found', 404);
+
+    const user = await User.findById(userId);
+    const oauth = user?.apiKeys?.googleOAuth;
+    if (!oauth?.clientId || !oauth?.clientSecret) {
+      throw new AppError('Save your Google Client ID and Secret first', 400);
+    }
+
+    const clientSecret = decrypt(oauth.clientSecret);
+    const redirectUri = getGoogleRedirectUri(req);
+    const state = jwt.sign({ userId, type: GOOGLE_STATE_TYPE }, config.jwt.secret, { expiresIn: '10m' });
+    const url = generateAuthUrl(oauth.clientId, clientSecret, redirectUri, state);
+
+    res.json({ success: true, data: { url } });
+  } catch (error) {
+    if (error instanceof AppError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+    } else {
+      logger.error('Google OAuth authorize error', { error });
+      res.status(500).json({ success: false, error: 'Failed to build authorization URL' });
+    }
+  }
+};
+
+/**
+ * OAuth callback — Google redirects the browser here with `code` + `state`.
+ * NOT authenticated via header; the signed `state` token identifies the user.
+ * GET /api/settings/google-oauth/callback
+ */
+export const googleOAuthCallback = async (req: Request, res: Response) => {
+  try {
+    const { code, state, error: oauthError } = req.query as Record<string, string | undefined>;
+
+    if (oauthError) {
+      return res.redirect(getFrontendSettingsUrl(req, '?google=denied'));
+    }
+    if (!code || !state) {
+      return res.redirect(getFrontendSettingsUrl(req, '?google=error'));
+    }
+
+    // Verify the signed state to recover the user id.
+    let userId: string;
+    try {
+      const payload = jwt.verify(state, config.jwt.secret) as { userId: string; type: string };
+      if (payload.type !== GOOGLE_STATE_TYPE) throw new Error('bad state type');
+      userId = payload.userId;
+    } catch {
+      return res.redirect(getFrontendSettingsUrl(req, '?google=error'));
+    }
+
+    const user = await User.findById(userId);
+    const oauth = user?.apiKeys?.googleOAuth;
+    if (!user || !oauth?.clientId || !oauth?.clientSecret) {
+      return res.redirect(getFrontendSettingsUrl(req, '?google=error'));
+    }
+
+    const clientSecret = decrypt(oauth.clientSecret);
+    const redirectUri = getGoogleRedirectUri(req);
+    const { refreshToken, email } = await exchangeCodeForTokens(
+      oauth.clientId, clientSecret, redirectUri, code
+    );
+
+    await User.findByIdAndUpdate(userId, {
+      'apiKeys.googleOAuth.refreshToken': encrypt(refreshToken),
+      'apiKeys.googleOAuth.connectedEmail': email,
+      'apiKeys.googleOAuth.isConnected': true,
+      'apiKeys.googleOAuth.connectedAt': new Date(),
+    });
+
+    logger.info(`Google OAuth connected for user ${userId} (${email})`);
+    return res.redirect(getFrontendSettingsUrl(req, '?google=connected'));
+  } catch (error) {
+    logger.error('Google OAuth callback error', { error });
+    return res.redirect(getFrontendSettingsUrl(req, '?google=error'));
+  }
+};
+
+/**
+ * Disconnect Google (clears tokens but keeps client credentials)
+ * DELETE /api/settings/google-oauth
+ */
+export const disconnectGoogleOAuth = async (
+  req: AuthenticatedRequest,
+  res: Response<ApiResponse>
+) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) throw new AppError('User not found', 404);
+
+    await User.findByIdAndUpdate(userId, {
+      'apiKeys.googleOAuth.refreshToken': '',
+      'apiKeys.googleOAuth.connectedEmail': '',
+      'apiKeys.googleOAuth.isConnected': false,
+      'apiKeys.googleOAuth.connectedAt': null,
+    });
+
+    res.json({ success: true, message: 'Google disconnected' });
+  } catch (error) {
+    if (error instanceof AppError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+    } else {
+      logger.error('Disconnect Google OAuth error', { error });
+      res.status(500).json({ success: false, error: 'Failed to disconnect Google' });
+    }
+  }
+};
 
 /**
  * Get available OpenRouter models for article generation

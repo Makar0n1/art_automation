@@ -15,6 +15,7 @@ import {
   editSeo,
   revertBlock,
   revertSeo,
+  exportGoogleDoc,
 } from '../controllers/generationsController.js';
 import { authenticate } from '../middleware/auth.js';
 
@@ -76,6 +77,12 @@ router.post('/:id/revert-block', revertBlock);
  * Revert SEO metadata to previous or original version
  */
 router.post('/:id/revert-seo', revertSeo);
+
+/**
+ * POST /api/generations/:id/export-google-doc
+ * Export the completed article to Google Docs
+ */
+router.post('/:id/export-google-doc', exportGoogleDoc);
 
 /**
  * DELETE /api/generations/:id

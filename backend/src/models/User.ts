@@ -35,6 +35,16 @@ const ApiKeysSchema = new Schema({
     isValid: { type: Boolean, default: false },
     lastChecked: { type: Date },
   },
+  // Google OAuth for Drive/Docs export (separate from the read-only `google` KG key)
+  googleOAuth: {
+    clientId: { type: String, default: '' },
+    clientSecret: { type: String, default: '' }, // Encrypted
+    refreshToken: { type: String, default: '' },  // Encrypted
+    connectedEmail: { type: String, default: '' },
+    folderId: { type: String, default: '' },       // cached "SEO Articles" Drive folder id
+    isConnected: { type: Boolean, default: false },
+    connectedAt: { type: Date },
+  },
 }, { _id: false });
 
 /**

@@ -28,6 +28,7 @@ import {
   Sparkles,
   DollarSign,
   Network,
+  ExternalLink,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
@@ -136,6 +137,7 @@ export default function GenerationPage() {
   const [editingBlock, setEditingBlock] = useState<ArticleBlock | null>(null);
   const [isSeoEditOpen, setIsSeoEditOpen] = useState(false);
   const [isCostOpen, setIsCostOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [isKgExpanded, setIsKgExpanded] = useState(true);
   const [editingBlockIds, setEditingBlockIds] = useState<Set<number>>(new Set());
   const [animatingBlocks, setAnimatingBlocks] = useState<Map<number, { oldContent: string }>>(new Map());
@@ -385,6 +387,32 @@ export default function GenerationPage() {
     finally { setIsRestarting(false); }
   };
 
+  const handleExportGoogleDoc = async () => {
+    setIsExporting(true);
+    try {
+      const response = await generationsApi.exportGoogleDoc(generationId);
+      const url = (response.data as { url?: string })?.url;
+      if (response.success && url) {
+        toast.success(response.message || 'Exported to Google Docs');
+        window.open(url, '_blank', 'noopener,noreferrer');
+        // Refresh so the button switches to "Open / Update".
+        const fresh = await generationsApi.getOne(generationId);
+        if (fresh.success) setGeneration(fresh.data as Generation);
+      } else {
+        toast.error(response.error || 'Failed to export');
+      }
+    } catch (err) {
+      const axiosErr = err as { response?: { data?: { error?: string } } };
+      const msg = axiosErr.response?.data?.error || 'Failed to export to Google Docs';
+      toast.error(msg);
+      if (/connect/i.test(msg)) {
+        toast('Connect Google in Settings → Google Docs Export', { icon: '⚙️' });
+      }
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   /* ─── loading / empty ─── */
 
   if (isLoading) {
@@ -431,6 +459,29 @@ export default function GenerationPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {isCompleted && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleExportGoogleDoc}
+              disabled={isExporting}
+              leftIcon={isExporting
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                : generation.googleDoc
+                  ? <ExternalLink className="h-3.5 w-3.5" />
+                  : <FileText className="h-3.5 w-3.5" />}
+              title={generation.googleDoc ? 'Update the Google Doc' : 'Export to Google Docs'}
+            >
+              {isExporting ? 'Exporting…' : generation.googleDoc ? 'Update Doc' : 'Export to Docs'}
+            </Button>
+          )}
+          {isCompleted && generation.googleDoc && (
+            <a href={generation.googleDoc.url} target="_blank" rel="noopener noreferrer">
+              <Button variant="ghost" size="sm" className="text-gray-400" title="Open Google Doc">
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            </a>
+          )}
           {isCompleted && (
             <Button variant="ghost" size="sm" onClick={() => setIsCostOpen(true)} className="text-gray-400" title="View cost">
               <DollarSign className="h-4 w-4" />

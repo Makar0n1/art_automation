@@ -165,6 +165,33 @@ export const apiKeysApi = {
 };
 
 /**
+ * Google OAuth (Drive/Docs export) API
+ */
+export const googleOAuthApi = {
+  getStatus: async () => {
+    const response = await api.get<ApiResponse>('/settings/google-oauth/status');
+    return response.data;
+  },
+
+  saveCredentials: async (clientId: string, clientSecret: string, pinSessionToken?: string) => {
+    const response = await api.put<ApiResponse>('/settings/google-oauth/credentials', {
+      clientId, clientSecret, pinSessionToken,
+    });
+    return response.data;
+  },
+
+  getAuthorizeUrl: async () => {
+    const response = await api.get<ApiResponse>('/settings/google-oauth/authorize');
+    return response.data;
+  },
+
+  disconnect: async () => {
+    const response = await api.delete<ApiResponse>('/settings/google-oauth');
+    return response.data;
+  },
+};
+
+/**
  * Projects API
  */
 export const projectsApi = {
@@ -283,6 +310,15 @@ export const generationsApi = {
 
   revertSeo: async (id: string, mode: 'previous' | 'original') => {
     const response = await api.post<ApiResponse>(`/generations/${id}/revert-seo`, { field: 'both', mode });
+    return response.data;
+  },
+
+  exportGoogleDoc: async (id: string) => {
+    const response = await api.post<ApiResponse>(
+      `/generations/${id}/export-google-doc`,
+      {},
+      { timeout: 60000 }
+    );
     return response.data;
   },
 };

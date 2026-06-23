@@ -86,6 +86,13 @@ export interface MaskedApiKeys {
   };
 }
 
+export interface GoogleOAuthStatus {
+  hasCredentials: boolean;
+  isConnected: boolean;
+  connectedEmail: string;
+  connectedAt?: string;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -258,6 +265,12 @@ export interface Generation {
   seoDescription?: string; // SEO meta description (max 160 chars)
   seoTitleHistory?: string[];
   seoDescriptionHistory?: string[];
+  // Google Docs export
+  googleDoc?: {
+    fileId: string;
+    url: string;
+    exportedAt: string;
+  };
   // Cost analytics
   tokenUsage?: {
     promptTokens: number;
