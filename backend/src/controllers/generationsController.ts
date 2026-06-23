@@ -885,7 +885,8 @@ export const exportGoogleDoc = async (req: AuthenticatedRequest, res: Response<A
 
     const title = generation.seoTitle || generation.config.mainKeyword;
     const description = generation.seoDescription || '';
-    const docName = (generation.seoTitle || generation.config.mainKeyword || 'Article').slice(0, 120);
+    // Google Doc filename mirrors the generation name exactly.
+    const docName = generation.name || generation.seoTitle || generation.config.mainKeyword || 'Article';
 
     let result;
     try {
