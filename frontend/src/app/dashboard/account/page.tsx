@@ -12,8 +12,6 @@ import { AxiosError } from 'axios';
 import {
   Lock,
   Shield,
-  Eye,
-  EyeOff,
   Loader2,
   Check,
   AlertTriangle,
@@ -53,21 +51,9 @@ export default function AccountPage() {
   const [pinSessionToken, setPinSessionToken] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState('');
   const [isPinLoading, setIsPinLoading] = useState(false);
-  const [showGatePin, setShowGatePin] = useState(false);
 
   /* ─── Page state ─── */
   const [isLoading, setIsLoading] = useState(true);
-  const [showPasswords, setShowPasswords] = useState({
-    current: false,
-    new: false,
-    confirm: false,
-  });
-  const [showPins, setShowPins] = useState({
-    current: false,
-    new: false,
-    confirm: false,
-    password: false,
-  });
 
   const passwordForm = useForm<PasswordFormData>({
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
@@ -207,16 +193,6 @@ export default function AccountPage() {
     }
   };
 
-  const PasswordToggle = ({ show, toggle }: { show: boolean; toggle: () => void }) => (
-    <button
-      type="button"
-      className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-      onClick={toggle}
-    >
-      {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-    </button>
-  );
-
   /* ─── Loading skeleton ─── */
   if (isLoading) {
     return (
@@ -250,23 +226,14 @@ export default function AccountPage() {
               </p>
             </div>
             <form onSubmit={handlePinGateSubmit}>
-              <div className="relative">
-                <Input
-                  type={showGatePin ? 'text' : 'password'}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="Enter your PIN"
-                  autoFocus
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  onClick={() => setShowGatePin(p => !p)}
-                >
-                  {showGatePin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <Input
+                type="password"
+                passwordToggle
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Enter your PIN"
+                autoFocus
+              />
               <Button
                 type="submit"
                 className="mt-3 w-full"
@@ -309,36 +276,27 @@ export default function AccountPage() {
               </div>
             </div>
             <form onSubmit={passwordForm.handleSubmit(handlePasswordChange)} className="flex flex-1 flex-col space-y-3">
-              <div className="relative">
-                <Input
-                  label="Current Password"
-                  type={showPasswords.current ? 'text' : 'password'}
-                  placeholder="Enter current password"
-                  {...passwordForm.register('currentPassword', { required: true })}
-                  className="pr-10"
-                />
-                <PasswordToggle show={showPasswords.current} toggle={() => setShowPasswords((s) => ({ ...s, current: !s.current }))} />
-              </div>
-              <div className="relative">
-                <Input
-                  label="New Password"
-                  type={showPasswords.new ? 'text' : 'password'}
-                  placeholder="Min 6 characters"
-                  {...passwordForm.register('newPassword', { required: true, minLength: 6 })}
-                  className="pr-10"
-                />
-                <PasswordToggle show={showPasswords.new} toggle={() => setShowPasswords((s) => ({ ...s, new: !s.new }))} />
-              </div>
-              <div className="relative">
-                <Input
-                  label="Confirm"
-                  type={showPasswords.confirm ? 'text' : 'password'}
-                  placeholder="Confirm new password"
-                  {...passwordForm.register('confirmPassword', { required: true })}
-                  className="pr-10"
-                />
-                <PasswordToggle show={showPasswords.confirm} toggle={() => setShowPasswords((s) => ({ ...s, confirm: !s.confirm }))} />
-              </div>
+              <Input
+                label="Current Password"
+                type="password"
+                passwordToggle
+                placeholder="Enter current password"
+                {...passwordForm.register('currentPassword', { required: true })}
+              />
+              <Input
+                label="New Password"
+                type="password"
+                passwordToggle
+                placeholder="Min 6 characters"
+                {...passwordForm.register('newPassword', { required: true, minLength: 6 })}
+              />
+              <Input
+                label="Confirm"
+                type="password"
+                passwordToggle
+                placeholder="Confirm new password"
+                {...passwordForm.register('confirmPassword', { required: true })}
+              />
               <div className="!mt-auto flex justify-end pt-2">
                 <Button
                   size="sm"
@@ -382,50 +340,38 @@ export default function AccountPage() {
 
             <form onSubmit={pinForm.handleSubmit(handlePinChange)} className="flex flex-1 flex-col space-y-3">
               {hasPinConfigured ? (
-                <div className="relative">
-                  <Input
-                    label="Current PIN"
-                    type={showPins.current ? 'text' : 'password'}
-                    placeholder="Enter current PIN"
-                    {...pinForm.register('currentPin', { required: hasPinConfigured })}
-                    className="pr-10"
-                  />
-                  <PasswordToggle show={showPins.current} toggle={() => setShowPins((s) => ({ ...s, current: !s.current }))} />
-                </div>
+                <Input
+                  label="Current PIN"
+                  type="password"
+                  passwordToggle
+                  placeholder="Enter current PIN"
+                  {...pinForm.register('currentPin', { required: hasPinConfigured })}
+                />
               ) : (
-                <div className="relative">
-                  <Input
-                    label="Account Password"
-                    type={showPins.password ? 'text' : 'password'}
-                    placeholder="Enter password to set up PIN"
-                    {...pinForm.register('password', { required: !hasPinConfigured })}
-                    className="pr-10"
-                  />
-                  <PasswordToggle show={showPins.password} toggle={() => setShowPins((s) => ({ ...s, password: !s.password }))} />
-                </div>
+                <Input
+                  label="Account Password"
+                  type="password"
+                  passwordToggle
+                  placeholder="Enter password to set up PIN"
+                  {...pinForm.register('password', { required: !hasPinConfigured })}
+                />
               )}
 
-              <div className="relative">
-                <Input
-                  label={hasPinConfigured ? 'New PIN' : 'PIN'}
-                  type={showPins.new ? 'text' : 'password'}
-                  placeholder="Min 4 characters"
-                  {...pinForm.register('newPin', { required: true, minLength: 4 })}
-                  className="pr-10"
-                />
-                <PasswordToggle show={showPins.new} toggle={() => setShowPins((s) => ({ ...s, new: !s.new }))} />
-              </div>
+              <Input
+                label={hasPinConfigured ? 'New PIN' : 'PIN'}
+                type="password"
+                passwordToggle
+                placeholder="Min 4 characters"
+                {...pinForm.register('newPin', { required: true, minLength: 4 })}
+              />
 
-              <div className="relative">
-                <Input
-                  label="Confirm PIN"
-                  type={showPins.confirm ? 'text' : 'password'}
-                  placeholder="Confirm PIN"
-                  {...pinForm.register('confirmPin', { required: true })}
-                  className="pr-10"
-                />
-                <PasswordToggle show={showPins.confirm} toggle={() => setShowPins((s) => ({ ...s, confirm: !s.confirm }))} />
-              </div>
+              <Input
+                label="Confirm PIN"
+                type="password"
+                passwordToggle
+                placeholder="Confirm PIN"
+                {...pinForm.register('confirmPin', { required: true })}
+              />
 
               <div className="!mt-auto flex items-center justify-between gap-4 pt-2">
                 <p className="text-xs text-gray-400">Min 4 chars, letters/numbers/symbols</p>

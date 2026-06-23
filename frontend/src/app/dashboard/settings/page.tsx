@@ -14,8 +14,6 @@ import {
   X,
   Loader2,
   RefreshCw,
-  Eye,
-  EyeOff,
   Database,
   Flame,
   Bot,
@@ -46,12 +44,6 @@ export default function SettingsPage() {
   const [maskedKeys, setMaskedKeys] = useState<MaskedApiKeys | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [testingKey, setTestingKey] = useState<string | null>(null);
-  const [showKeys, setShowKeys] = useState({
-    openRouter: false,
-    supabase: false,
-    firecrawl: false,
-    google: false,
-  });
 
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -69,7 +61,6 @@ export default function SettingsPage() {
 
   const [googleStatus, setGoogleStatus] = useState<GoogleOAuthStatus | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
-  const [showGoogleSecret, setShowGoogleSecret] = useState(false);
 
   const fetchMaskedKeys = async () => {
     try {
@@ -488,22 +479,15 @@ export default function SettingsPage() {
         {editMode === 'openRouter' && (
           <form onSubmit={openRouterForm.handleSubmit(saveOpenRouter)} className="mt-3 border-t border-gray-100/60 pt-3 dark:border-gray-700/30">
             <div className="flex items-end gap-3">
-              <div className="relative flex-1">
+              <div className="flex-1">
                 <Input
                   label="New API Key"
-                  type={showKeys.openRouter ? 'text' : 'password'}
+                  type="password"
+                  passwordToggle
                   placeholder="sk-or-v1-..."
                   {...openRouterForm.register('apiKey')}
                   autoFocus
-                  className="pr-12"
                 />
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  onClick={() => setShowKeys((s) => ({ ...s, openRouter: !s.openRouter }))}
-                >
-                  {showKeys.openRouter ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
               <Button size="sm" variant="secondary" onClick={handleCancelEdit}>Cancel</Button>
               <Button size="sm" onClick={openRouterForm.handleSubmit(saveOpenRouter)} disabled={openRouterForm.formState.isSubmitting}>
@@ -575,21 +559,14 @@ export default function SettingsPage() {
                   {...supabaseForm.register('url')}
                 />
               </div>
-              <div className="relative flex-1">
+              <div className="flex-1">
                 <Input
                   label="Service Role Key"
-                  type={showKeys.supabase ? 'text' : 'password'}
+                  type="password"
+                  passwordToggle
                   placeholder="eyJhbGciOiJ..."
                   {...supabaseForm.register('secretKey')}
-                  className="pr-12"
                 />
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  onClick={() => setShowKeys((s) => ({ ...s, supabase: !s.supabase }))}
-                >
-                  {showKeys.supabase ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
               <Button size="sm" variant="secondary" onClick={handleCancelEdit}>Cancel</Button>
               <Button size="sm" onClick={supabaseForm.handleSubmit(saveSupabase)} disabled={supabaseForm.formState.isSubmitting}>
@@ -647,22 +624,15 @@ export default function SettingsPage() {
         {editMode === 'firecrawl' && (
           <form onSubmit={firecrawlForm.handleSubmit(saveFirecrawl)} className="mt-3 border-t border-gray-100/60 pt-3 dark:border-gray-700/30">
             <div className="flex items-end gap-3">
-              <div className="relative flex-1">
+              <div className="flex-1">
                 <Input
                   label="New API Key"
-                  type={showKeys.firecrawl ? 'text' : 'password'}
+                  type="password"
+                  passwordToggle
                   placeholder="fc-..."
                   {...firecrawlForm.register('apiKey')}
                   autoFocus
-                  className="pr-12"
                 />
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  onClick={() => setShowKeys((s) => ({ ...s, firecrawl: !s.firecrawl }))}
-                >
-                  {showKeys.firecrawl ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
               <Button size="sm" variant="secondary" onClick={handleCancelEdit}>Cancel</Button>
               <Button size="sm" onClick={firecrawlForm.handleSubmit(saveFirecrawl)} disabled={firecrawlForm.formState.isSubmitting}>
@@ -720,22 +690,15 @@ export default function SettingsPage() {
         {editMode === 'google' && (
           <form onSubmit={googleForm.handleSubmit(saveGoogle)} className="mt-3 border-t border-gray-100/60 pt-3 dark:border-gray-700/30">
             <div className="flex items-end gap-3">
-              <div className="relative flex-1">
+              <div className="flex-1">
                 <Input
                   label="New API Key"
-                  type={showKeys.google ? 'text' : 'password'}
+                  type="password"
+                  passwordToggle
                   placeholder="AIza..."
                   {...googleForm.register('apiKey')}
                   autoFocus
-                  className="pr-12"
                 />
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  onClick={() => setShowKeys((s) => ({ ...s, google: !s.google }))}
-                >
-                  {showKeys.google ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
               <Button size="sm" variant="secondary" onClick={handleCancelEdit}>Cancel</Button>
               <Button size="sm" onClick={googleForm.handleSubmit(saveGoogle)} disabled={googleForm.formState.isSubmitting}>
@@ -813,21 +776,14 @@ export default function SettingsPage() {
                   autoFocus
                 />
               </div>
-              <div className="relative flex-1">
+              <div className="flex-1">
                 <Input
                   label="OAuth Client Secret"
-                  type={showGoogleSecret ? 'text' : 'password'}
+                  type="password"
+                  passwordToggle
                   placeholder="GOCSPX-..."
                   {...googleOAuthForm.register('clientSecret')}
-                  className="pr-12"
                 />
-                <button
-                  type="button"
-                  className="absolute bottom-2 right-2 flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  onClick={() => setShowGoogleSecret((s) => !s)}
-                >
-                  {showGoogleSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
               <Button size="sm" variant="secondary" onClick={handleCancelEdit}>Cancel</Button>
               <Button size="sm" onClick={googleOAuthForm.handleSubmit(saveGoogleOAuthCredentials)} disabled={googleOAuthForm.formState.isSubmitting}>
