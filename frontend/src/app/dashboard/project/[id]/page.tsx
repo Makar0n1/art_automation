@@ -280,6 +280,34 @@ export default function ProjectPage() {
     }
   };
 
+  /** Open the form, inheriting type/language/region/model from the project's latest generation */
+  const openNewGeneration = () => {
+    const latest = project?.generations?.length
+      ? [...project.generations].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )[0]
+      : null;
+
+    reset({
+      name: '',
+      mainKeyword: '',
+      keywords: '',
+      lsiKeywords: '',
+      comment: '',
+      minWords: 1200,
+      maxWords: 1800,
+      linksAsList: false,
+      linksListPosition: undefined,
+      internalLinks: [],
+      // Inherited from the last generation in this project
+      articleType: latest?.config.articleType || 'informational',
+      language: latest?.config.language || 'en',
+      region: latest?.config.region || 'us',
+      model: latest?.config.model || 'openai/gpt-5.2',
+    });
+    setIsFormOpen(true);
+  };
+
   const addLink = () => {
     append({
       anchor: '',
@@ -355,7 +383,7 @@ export default function ProjectPage() {
         <Button
           size="sm"
           leftIcon={<Rocket className="h-4 w-4" />}
-          onClick={() => setIsFormOpen(true)}
+          onClick={openNewGeneration}
         >
           New Generation
         </Button>
@@ -384,7 +412,7 @@ export default function ProjectPage() {
                 size="sm"
                 className="mt-4"
                 leftIcon={<Rocket className="h-4 w-4" />}
-                onClick={() => setIsFormOpen(true)}
+                onClick={openNewGeneration}
               >
                 Start First Generation
               </Button>
