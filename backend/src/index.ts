@@ -19,6 +19,7 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import { verifyToken } from './middleware/auth.js';
 import { setSocketServer } from './queues/generationQueue.js';
 import { User } from './models/index.js';
+import { backfillGenerationNames } from './utils/generationNaming.js';
 import { getRedisSubscriber, getRedisClient, REDIS_CHANNELS, SocketEventMessage, closeRedisConnections } from './utils/redis.js';
 
 import {
@@ -267,6 +268,13 @@ async function startServer(): Promise<void> {
 
     // Check if user exists
     await checkUserExists();
+
+    // Soft migration: backfill display names for legacy generations (idempotent)
+    try {
+      await backfillGenerationNames();
+    } catch (error) {
+      logger.warn('Generation name backfill failed (non-critical)', { error });
+    }
 
     // Start HTTP server
     httpServer.listen(config.server.port, () => {

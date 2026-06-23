@@ -15,6 +15,7 @@ import { assembleArticleFromBlocks } from '../utils/articleAssembly.js';
 import { OpenRouterService } from '../services/OpenRouterService.js';
 import { GoogleDocsService } from '../services/GoogleDocsService.js';
 import { decrypt } from '../services/CryptoService.js';
+import { resolveUniqueName } from '../utils/generationNaming.js';
 import { config } from '../utils/config.js';
 
 /**
@@ -29,6 +30,7 @@ export const createGeneration = async (
     const userId = req.user?.userId;
     const { projectId } = req.params;
     const {
+      name,
       mainKeyword,
       articleType,
       keywords,
@@ -67,10 +69,18 @@ export const createGeneration = async (
       throw new AppError('Main keyword is required', 400);
     }
 
+    // Resolve a unique display name within the project (empty → "Untitled", deduped)
+    const existingNamed = await Generation.find({ projectId }).select('name').lean();
+    const resolvedName = resolveUniqueName(
+      name,
+      existingNamed.map(g => g.name).filter(Boolean) as string[]
+    );
+
     // Create generation document
     const generation = await Generation.create({
       projectId,
       userId,
+      name: resolvedName,
       config: {
         mainKeyword,
         articleType: articleType || 'informational',
@@ -108,6 +118,7 @@ export const createGeneration = async (
       data: {
         id: generation._id,
         projectId: generation.projectId,
+        name: generation.name,
         status: generation.status,
         config: generation.config,
         createdAt: generation.createdAt,

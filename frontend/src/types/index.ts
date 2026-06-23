@@ -240,6 +240,7 @@ export interface Generation {
   _id: string;
   projectId: string | { _id: string; name: string };
   userId: string;
+  name?: string; // Display name, unique within a project
   config: GenerationConfig;
   status: GenerationStatus;
   progress: number;

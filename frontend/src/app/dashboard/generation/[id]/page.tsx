@@ -441,7 +441,7 @@ export default function GenerationPage() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-lg font-bold text-gray-900 dark:text-white">
-                {generation.config.mainKeyword}
+                {generation.name || generation.config.mainKeyword}
               </h1>
               <Badge variant={isCompleted ? 'success' : isFailed ? 'error' : 'info'} size="sm">
                 {getStatusLabel(generation.status)}
@@ -451,6 +451,12 @@ export default function GenerationPage() {
             <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
               <span>{projectName}</span>
               <span>&middot;</span>
+              {generation.name && generation.name !== generation.config.mainKeyword && (
+                <>
+                  <span className="truncate">🔑 {generation.config.mainKeyword}</span>
+                  <span>&middot;</span>
+                </>
+              )}
               <span className="capitalize">{generation.config.articleType}</span>
               <span>&middot;</span>
               <span className="uppercase">{generation.config.language}</span>

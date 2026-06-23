@@ -243,6 +243,7 @@ export const generationsApi = {
   },
 
   create: async (projectId: string, config: {
+    name?: string;
     mainKeyword: string;
     articleType?: string;
     keywords?: string[];

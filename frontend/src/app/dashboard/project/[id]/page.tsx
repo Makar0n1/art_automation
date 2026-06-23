@@ -18,6 +18,10 @@ import {
   Rocket,
   FileText,
   Link as LinkIcon,
+  Tag,
+  KeyRound,
+  SlidersHorizontal,
+  MessageSquare,
 } from 'lucide-react';
 
 import {
@@ -37,6 +41,7 @@ import { Project, Generation, ArticleType, LinkDisplayType, LinkPosition, Genera
 import { formatRelativeTime, getStatusLabel, cn } from '@/lib/utils';
 
 const generationSchema = z.object({
+  name: z.string().optional(),
   mainKeyword: z.string().min(1, 'Main keyword is required'),
   articleType: z.string(),
   keywords: z.string().optional(),
@@ -111,6 +116,33 @@ const regionOptions = [
   { value: 'ua', label: 'Ukraine' },
 ];
 
+/** Grouped section wrapper for the generation form */
+const FormSection = ({
+  icon, title, hint, action, children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  hint?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <section className="rounded-xl border border-gray-100/70 bg-white/50 p-4 dark:border-gray-700/40 dark:bg-gray-800/40">
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-700/50 dark:text-gray-400">
+          {icon}
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold leading-tight text-gray-900 dark:text-white">{title}</h3>
+          {hint && <p className="text-xs leading-tight text-gray-400">{hint}</p>}
+        </div>
+      </div>
+      {action}
+    </div>
+    {children}
+  </section>
+);
+
 export default function ProjectPage() {
   const params = useParams();
   const router = useRouter();
@@ -133,6 +165,7 @@ export default function ProjectPage() {
   } = useForm<GenerationFormData>({
     resolver: zodResolver(generationSchema),
     defaultValues: {
+      name: '',
       articleType: 'informational',
       language: 'en',
       region: 'us',
@@ -217,6 +250,7 @@ export default function ProjectPage() {
       }
 
       const config = {
+        name: data.name?.trim() || undefined,
         mainKeyword: data.mainKeyword,
         articleType: data.articleType,
         keywords: data.keywords?.split(',').map((k) => k.trim()).filter(Boolean) || [],
@@ -381,7 +415,7 @@ export default function ProjectPage() {
                     >
                       <div className="flex items-center gap-2">
                         <h4 className="truncate text-sm font-medium text-gray-900 dark:text-white">
-                          {gen.config.mainKeyword}
+                          {gen.name || gen.config.mainKeyword}
                         </h4>
                         <Badge
                           variant={
@@ -399,7 +433,12 @@ export default function ProjectPage() {
                         </Badge>
                       </div>
                       <div className="mt-0.5 flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-                        <span>{gen.config.articleType}</span>
+                        {gen.name && gen.name !== gen.config.mainKeyword && (
+                          <span className="flex items-center gap-1 truncate text-gray-400">
+                            <KeyRound className="h-3 w-3 shrink-0" />{gen.config.mainKeyword}
+                          </span>
+                        )}
+                        <span className="capitalize">{gen.config.articleType}</span>
                         <span>{gen.config.language.toUpperCase()}</span>
                         <span>{formatRelativeTime(gen.createdAt)}</span>
                       </div>
@@ -432,86 +471,73 @@ export default function ProjectPage() {
         onClose={() => setIsFormOpen(false)}
         title="New Article Generation"
         description="Configure your SEO article generation settings"
-        size="xl"
+        size="3xl"
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-h-[70vh] overflow-y-auto pr-2">
-          {/* Main Settings */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Basic Settings
-            </h3>
-
-            <Input
-              label="Main Keyword *"
-              placeholder="e.g., best coffee makers 2024"
-              error={errors.mainKeyword?.message}
-              {...register('mainKeyword')}
-            />
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <Select
-                label="Article Type"
-                options={articleTypeOptions}
-                {...register('articleType')}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <Select
-                  label="Language"
-                  options={languageOptions}
-                  {...register('language')}
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 max-h-[72vh] overflow-y-auto px-0.5 pr-1">
+          {/* ─── Basics ─── */}
+          <FormSection icon={<FileText className="h-4 w-4" />} title="Basics">
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Generation Name"
+                  placeholder="Leave empty for «без названия»"
+                  helperText="Shown in lists — duplicates get auto-numbered"
+                  {...register('name')}
                 />
-                <Select
-                  label="Region"
-                  options={regionOptions}
-                  {...register('region')}
+                <Input
+                  label="Main Keyword *"
+                  placeholder="e.g., best coffee makers 2024"
+                  error={errors.mainKeyword?.message}
+                  {...register('mainKeyword')}
                 />
               </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Select label="Article Type" options={articleTypeOptions} {...register('articleType')} />
+                <Select label="Language" options={languageOptions} {...register('language')} />
+                <Select label="Region" options={regionOptions} {...register('region')} />
+              </div>
             </div>
+          </FormSection>
 
-            <Input
-              label="Additional Keywords"
-              placeholder="keyword1, keyword2, keyword3"
-              helperText="Comma-separated keywords to include in the article"
-              {...register('keywords')}
-            />
+          {/* ─── Keywords ─── */}
+          <FormSection icon={<KeyRound className="h-4 w-4" />} title="Keywords" hint="Optional — comma-separated">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Additional Keywords"
+                placeholder="keyword1, keyword2, keyword3"
+                helperText="Extra keywords to include"
+                {...register('keywords')}
+              />
+              <Input
+                label="LSI Keywords"
+                placeholder="related1, related2, related3"
+                helperText="Semantic variations"
+                {...register('lsiKeywords')}
+              />
+            </div>
+          </FormSection>
 
-            <Input
-              label="LSI Keywords"
-              placeholder="related1, related2, related3"
-              helperText="Latent Semantic Indexing keywords"
-              {...register('lsiKeywords')}
-            />
-
-            <TextArea
-              label="Comment / Instructions"
-              placeholder="Special instructions for the AI..."
-              rows={2}
-              {...register('comment')}
-            />
-
-            <div className="grid gap-4 md:grid-cols-2">
+          {/* ─── Length & Model ─── */}
+          <FormSection icon={<SlidersHorizontal className="h-4 w-4" />} title="Length & Model">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Word Count Range
                 </label>
                 <div className="flex items-center gap-2">
-                  <div className="flex-1">
-                    <Input
-                      type="number"
-                      placeholder="1200"
-                      error={errors.minWords?.message}
-                      {...register('minWords', { valueAsNumber: true })}
-                    />
-                  </div>
+                  <Input
+                    type="number"
+                    placeholder="1200"
+                    error={errors.minWords?.message}
+                    {...register('minWords', { valueAsNumber: true })}
+                  />
                   <span className="shrink-0 text-gray-400">—</span>
-                  <div className="flex-1">
-                    <Input
-                      type="number"
-                      placeholder="1800"
-                      error={errors.maxWords?.message}
-                      {...register('maxWords', { valueAsNumber: true })}
-                    />
-                  </div>
+                  <Input
+                    type="number"
+                    placeholder="1800"
+                    error={errors.maxWords?.message}
+                    {...register('maxWords', { valueAsNumber: true })}
+                  />
                 </div>
               </div>
               <ModelSelector
@@ -520,14 +546,23 @@ export default function ProjectPage() {
                 onChange={(modelId) => setValue('model', modelId)}
               />
             </div>
-          </div>
+          </FormSection>
 
-          {/* Internal Links */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                Internal Links
-              </h3>
+          {/* ─── Instructions ─── */}
+          <FormSection icon={<MessageSquare className="h-4 w-4" />} title="Instructions" hint="Optional — tone, style, constraints">
+            <TextArea
+              placeholder="e.g., Use formal Sie-form, mention pricing, avoid superlatives…"
+              rows={3}
+              {...register('comment')}
+            />
+          </FormSection>
+
+          {/* ─── Internal Links ─── */}
+          <FormSection
+            icon={<LinkIcon className="h-4 w-4" />}
+            title="Internal Links"
+            hint={fields.length > 0 ? `${fields.length} link${fields.length > 1 ? 's' : ''}` : 'Optional'}
+            action={
               <Button
                 type="button"
                 variant="secondary"
@@ -537,103 +572,81 @@ export default function ProjectPage() {
               >
                 Add Link
               </Button>
-            </div>
-
-            {fields.length > 0 && (
-              <div className="space-y-4">
-                <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="rounded border-gray-300"
-                      {...register('linksAsList')}
-                    />
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      Display links as a list
-                    </span>
-                  </label>
+            }
+          >
+            {fields.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-sm text-gray-400 dark:border-gray-700">
+                No internal links. Click “Add Link” to insert links into your article.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" className="rounded border-gray-300" {...register('linksAsList')} />
+                  <span className="text-sm text-gray-600 dark:text-gray-400">Display links as a list</span>
                   {linksAsList && (
-                    <Select
-                      options={linkPositionOptions}
-                      className="w-40"
-                      {...register('linksListPosition')}
-                    />
+                    <Select options={linkPositionOptions} className="ml-2 w-40" {...register('linksListPosition')} />
                   )}
-                </div>
+                </label>
 
                 {fields.map((field, index) => (
-                  <Card key={field.id} className="card-shine p-4">
-                    <div className="flex items-start gap-4">
-                      <LinkIcon className="mt-2 h-5 w-5 text-gray-400" />
-                      <div className="flex-1 space-y-3">
-                        <div className="grid gap-3 md:grid-cols-2">
-                          <Input
-                            placeholder="URL *"
-                            error={errors.internalLinks?.[index]?.url?.message}
-                            {...register(`internalLinks.${index}.url`)}
-                          />
-                          <Input
-                            placeholder="Anchor text (optional)"
-                            {...register(`internalLinks.${index}.anchor`)}
-                          />
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <label className="flex items-center gap-2">
-                            <input
-                              type="checkbox"
-                              className="rounded border-gray-300"
-                              {...register(`internalLinks.${index}.isAnchorless`)}
-                            />
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              No anchor (bare URL)
-                            </span>
-                          </label>
-                          <Select
-                            options={linkDisplayOptions}
-                            className="w-36"
-                            {...register(`internalLinks.${index}.displayType`)}
-                          />
-                          <Select
-                            options={linkPositionOptions}
-                            className="w-36"
-                            {...register(`internalLinks.${index}.position`)}
-                          />
-                        </div>
-                      </div>
-                      <Button
+                  <div
+                    key={field.id}
+                    className="rounded-lg border border-gray-100/70 bg-white/60 p-3 dark:border-gray-700/40 dark:bg-gray-800/60"
+                  >
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+                        <LinkIcon className="h-3.5 w-3.5" /> Link {index + 1}
+                      </span>
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
                         onClick={() => remove(index)}
+                        className="rounded-md p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
                       >
-                        <Trash2 className="h-4 w-4 text-red-500" />
-                      </Button>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                  </Card>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <Input
+                        placeholder="URL *"
+                        error={errors.internalLinks?.[index]?.url?.message}
+                        {...register(`internalLinks.${index}.url`)}
+                      />
+                      <Input
+                        placeholder="Anchor text (optional)"
+                        {...register(`internalLinks.${index}.anchor`)}
+                      />
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="rounded border-gray-300"
+                          {...register(`internalLinks.${index}.isAnchorless`)}
+                        />
+                        <span className="text-sm text-gray-600 dark:text-gray-400">No anchor (bare URL)</span>
+                      </label>
+                      <Select
+                        options={linkDisplayOptions}
+                        className="w-40"
+                        {...register(`internalLinks.${index}.displayType`)}
+                      />
+                      <Select
+                        options={linkPositionOptions}
+                        className="w-40"
+                        {...register(`internalLinks.${index}.position`)}
+                      />
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
+          </FormSection>
 
-            {fields.length === 0 && (
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                No internal links added. Click &quot;Add Link&quot; to include links in your article.
-              </p>
-            )}
-          </div>
-
-          <ModalFooter className="sticky bottom-0 bg-white dark:bg-gray-800 pt-4 border-t border-gray-100/60 dark:border-gray-700/30">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsFormOpen(false)}
-            >
+          <ModalFooter className="sticky bottom-0 -mx-0.5 bg-white px-0.5 pt-3 dark:bg-gray-800">
+            <Button type="button" variant="secondary" onClick={() => setIsFormOpen(false)}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              isLoading={isSubmitting}
-              leftIcon={<Rocket className="h-4 w-4" />}
-            >
+            <Button type="submit" isLoading={isSubmitting} leftIcon={<Rocket className="h-4 w-4" />}>
               Start Generation
             </Button>
           </ModalFooter>

@@ -216,6 +216,13 @@ const GenerationSchema = new Schema<IGeneration>(
       required: [true, 'User ID is required'],
       index: true,
     },
+    // Display name, unique within a project (auto-indexed on collision). Empty on
+    // legacy docs until backfilled at startup.
+    name: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     config: {
       type: GenerationConfigSchema,
       required: [true, 'Generation config is required'],

@@ -292,6 +292,7 @@ export interface IGeneration extends Document {
   _id: Types.ObjectId;
   projectId: Types.ObjectId;
   userId: Types.ObjectId;
+  name: string; // Display name, unique within a project (auto-indexed on collision)
   config: GenerationConfig;
   status: GenerationStatus;
   progress: number;

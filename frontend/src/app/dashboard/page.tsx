@@ -218,10 +218,11 @@ export default function DashboardPage() {
                     <div className="flex items-center justify-between px-2 py-1.5">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium leading-snug text-gray-900 dark:text-white">
-                          {gen.config.mainKeyword}
+                          {gen.name || gen.config.mainKeyword}
                         </p>
-                        <p className="text-xs leading-snug text-gray-500 dark:text-gray-400">
+                        <p className="truncate text-xs leading-snug text-gray-500 dark:text-gray-400">
                           {typeof gen.projectId === 'object' ? gen.projectId.name : 'Unknown Project'}
+                          {gen.name && gen.name !== gen.config.mainKeyword && ` · ${gen.config.mainKeyword}`}
                         </p>
                       </div>
                       <div className="ml-3 flex items-center gap-2">
