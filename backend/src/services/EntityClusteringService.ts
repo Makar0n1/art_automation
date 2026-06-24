@@ -167,10 +167,12 @@ export class EntityClusteringService {
     const result: EntityCluster[] = finalClusters.map((raw, idx) => {
       const sorted = [...raw.entities].sort((a, b) => b.score - a.score);
 
-      // Assign priorities — critical max 2, supporting max 3, rest optional
-      // serp_derived without KG confirmation cannot be critical
+      // Assign priorities — critical max 2, supporting max 3, rest optional.
+      // KG-confirmed entities qualify; so do high-confidence SERP-derived terms
+      // (sourceConfidence >= 0.7) — these are domain-specific terms from the top
+      // competitors and are often what gives an article real expertise.
       const withPriority = sorted.map((entity, i) => {
-        const canBeCritical = entity.confirmedBy.includes('google_kg');
+        const canBeCritical = entity.confirmedBy.includes('google_kg') || (entity.sourceConfidence ?? 0) >= 0.7;
         let priority: 'critical' | 'supporting' | 'optional';
         if (i < 2 && canBeCritical) priority = 'critical';
         else if (i < 5) priority = 'supporting';
@@ -200,6 +202,59 @@ export class EntityClusteringService {
       clusters: result.map(c => ({ id: c.id, label: c.label, count: c.entities.length, coherence: c.coherenceScore.toFixed(2) })),
     });
 
+    return result;
+  }
+
+  /**
+   * Match article blocks to their best-fitting cluster by SEMANTIC similarity
+   * (heading embedding ↔ cluster representative embedding). This replaces the
+   * brittle lexical word-overlap heuristic — generic headings like "Overview"
+   * still match the right cluster, and homonyms don't collide.
+   * Returns blockId → clusterIndex only for confident matches; the caller can
+   * fall back to word-overlap for the rest.
+   */
+  async matchBlocksToClusters(
+    blocks: Array<{ id: number; heading: string }>,
+    clusters: EntityCluster[]
+  ): Promise<Map<number, number>> {
+    const result = new Map<number, number>();
+    if (!clusters.length || !blocks.length) return result;
+
+    // Build one representative embedding per cluster (label + top entities).
+    const clusterEmb: number[][] = [];
+    for (const c of clusters) {
+      const names = c.entities
+        .slice(0, 4)
+        .map(e => (e.description ? `${e.name}: ${e.description}` : e.name))
+        .join('. ');
+      try {
+        clusterEmb.push(await this.supabase.getEmbedding(`${c.label}. ${names}`));
+      } catch {
+        clusterEmb.push([]);
+      }
+    }
+
+    const MATCH_THRESHOLD = 0.34; // headings are short; below this, defer to lexical fallback
+    for (const block of blocks) {
+      if (!block.heading.trim()) continue;
+      let emb: number[];
+      try {
+        emb = await this.supabase.getEmbedding(block.heading);
+      } catch {
+        continue;
+      }
+      let bestIdx = -1;
+      let bestSim = MATCH_THRESHOLD;
+      for (let i = 0; i < clusters.length; i++) {
+        if (!clusterEmb[i].length) continue;
+        const sim = cosineSimilarity(emb, clusterEmb[i]);
+        if (sim > bestSim) {
+          bestSim = sim;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) result.set(block.id, bestIdx);
+    }
     return result;
   }
 

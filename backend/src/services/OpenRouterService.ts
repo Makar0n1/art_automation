@@ -700,15 +700,17 @@ QUALITY RULES:
             if (entityContext.requiredEntities.length > 0) {
               const reqList = entityContext.requiredEntities
                 .slice(0, 3)
-                .map(e => e.description ? `${e.name} (${e.description.slice(0, 60)})` : e.name)
+                .map(e => e.description ? `${e.name} (${e.description.slice(0, 70)})` : e.name)
                 .join('; ');
-              parts.push(`REQUIRED ENTITIES (integrate organically — explain through meaning, never list mechanically): ${reqList}`);
+              parts.push(`REQUIRED ENTITIES — weave these in organically and, where relevant, explain HOW they relate to each other (not just name them): ${reqList}`);
             }
             if (entityContext.preferredEntities.length > 0) {
+              // Include descriptions for the top preferred entities too, so the
+              // model knows what they are instead of stuffing bare names.
               const prefList = entityContext.preferredEntities
                 .slice(0, 4)
-                .map(e => e.name)
-                .join(', ');
+                .map((e, i) => (i < 2 && e.description ? `${e.name} (${e.description.slice(0, 50)})` : e.name))
+                .join('; ');
               parts.push(`PREFERRED ENTITIES (use only if they genuinely help): ${prefList}`);
             }
             if (entityContext.evidenceHint) {
@@ -717,9 +719,9 @@ QUALITY RULES:
             if (entityContext.targetOutcome) {
               parts.push(`SECTION GOAL: ${entityContext.targetOutcome}`);
             }
-            // Hard cap ~400 chars to prevent prompt bloat
+            // Hard cap ~480 chars to prevent prompt bloat
             const raw = parts.join('\n- ');
-            entityEnrichment = raw.length > 400 ? `\n${raw.slice(0, 397)}...` : `\n- ${raw}`;
+            entityEnrichment = raw.length > 480 ? `\n${raw.slice(0, 477)}...` : `\n- ${raw}`;
           }
 
           blockTypeInstructions = `Write ${estimatedWords}-${hardCeiling} words for this section. HARD MAXIMUM: ${hardCeiling} words. Going over is WORSE than being too brief.

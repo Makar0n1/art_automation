@@ -540,9 +540,12 @@ export const startQueueProcessor = () => {
       }
 
       // 1.5d: Entity confidence mode
+      // KG often returns few/no entities on niche keywords, so we fall back to
+      // SERP-derived terms more readily (hybrid at >=6) rather than disabling
+      // entity enrichment entirely.
       entityConfidenceMode =
         kgEntities.length >= 5 ? 'kg_backed' :
-        mergedEntities.length >= 8 ? 'hybrid_serp' :
+        mergedEntities.length >= 6 ? 'hybrid_serp' :
         'intent_only';
 
       if (entityConfidenceMode === 'intent_only') {
@@ -702,20 +705,39 @@ export const startQueueProcessor = () => {
             clusters: entityClusters.map(c => ({ label: c.label, count: c.entities.length })),
           });
 
-          // Annotate blocks with best-matching cluster (word overlap heuristic)
+          // Annotate blocks with best-matching cluster:
+          // primary = semantic match (heading embedding ↔ cluster), fallback = lexical word overlap.
           if (entityClusters.length > 0) {
             const freshGen = await Generation.findById(generationId);
             if (freshGen && freshGen.articleBlocks && freshGen.articleBlocks.length > 0) {
               const blocks = freshGen.articleBlocks!;
-              let annotated = 0;
+              const contentBlocks = blocks.filter(b => b.type === 'h2' || b.type === 'h3');
 
-              for (const block of blocks) {
-                if (block.type !== 'h2' && block.type !== 'h3') continue;
+              // Semantic matching first (robust to generic headings / homonyms)
+              let semanticMap = new Map<number, number>();
+              try {
+                semanticMap = await clusteringService.matchBlocksToClusters(
+                  contentBlocks.map(b => ({ id: b.id, heading: b.heading })),
+                  entityClusters
+                );
+              } catch {
+                // fall back entirely to lexical below
+              }
+
+              let annotated = 0;
+              let bySemantic = 0;
+              for (const block of contentBlocks) {
+                // 1) semantic
+                if (semanticMap.has(block.id)) {
+                  block.primaryClusterIndex = semanticMap.get(block.id)!;
+                  annotated++; bySemantic++;
+                  continue;
+                }
+                // 2) lexical fallback (word overlap + substring)
                 const headingWords = new Set(
                   block.heading.toLowerCase().split(/\s+/).filter(w => w.length > 3)
                 );
                 if (headingWords.size === 0) continue;
-
                 let bestIdx = -1;
                 let bestScore = 0;
                 for (let ci = 0; ci < entityClusters.length; ci++) {
@@ -729,7 +751,6 @@ export const startQueueProcessor = () => {
                   for (const w of headingWords) {
                     if (entityWords.has(w)) overlap++;
                   }
-                  // Also check if any entity name appears as substring in heading
                   for (const e of cluster.entities) {
                     if (block.heading.toLowerCase().includes(e.name.toLowerCase())) {
                       overlap += 2;
@@ -740,7 +761,6 @@ export const startQueueProcessor = () => {
                     bestIdx = ci;
                   }
                 }
-
                 if (bestIdx >= 0 && bestScore > 0) {
                   block.primaryClusterIndex = bestIdx;
                   annotated++;
@@ -750,7 +770,7 @@ export const startQueueProcessor = () => {
               if (annotated > 0) {
                 await Generation.findByIdAndUpdate(generationId, { $set: { articleBlocks: blocks } });
                 emitBlocks(generationId, blocks);
-                await addLog(generationId, 'thinking', `Annotated ${annotated} blocks with entity clusters`);
+                await addLog(generationId, 'thinking', `Annotated ${annotated} blocks with entity clusters (${bySemantic} semantic, ${annotated - bySemantic} lexical)`);
               }
             }
           }
@@ -1095,8 +1115,11 @@ export const startQueueProcessor = () => {
           const cluster = entityClusters[block.primaryClusterIndex];
           const critical = cluster.entities.filter(e => e.priority === 'critical').slice(0, 3);
           const supporting = cluster.entities.filter(e => e.priority === 'supporting').slice(0, 4);
-          // Only enrich if we have meaningful entities
-          if (critical.length > 0 || supporting.length > 0) {
+          // Skip rhetorically incoherent clusters (loosely related entities would
+          // just inject noise). coherenceScore is avg pairwise similarity, 0-1.
+          if (cluster.coherenceScore < 0.5) {
+            await addLog(generationId, 'thinking', `Block #${block.id}: cluster "${cluster.label}" coherence ${cluster.coherenceScore.toFixed(2)} too low — skipping entity enrichment`);
+          } else if (critical.length > 0 || supporting.length > 0) {
             blockEntityContext = {
               requiredEntities: critical.map(e => ({ name: e.name, description: e.description })),
               preferredEntities: supporting.map(e => ({ name: e.name, description: e.description })),
