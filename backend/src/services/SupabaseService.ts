@@ -71,6 +71,27 @@ export class SupabaseService {
     // German
     'was', 'wie', 'warum', 'wann', 'wo', 'wer', 'welche', 'welcher', 'welches',
     'ist', 'sind', 'kann', 'können', 'der', 'die', 'das', 'ein', 'eine',
+    // French
+    'que', 'quoi', 'comment', 'pourquoi', 'quand', 'où', 'qui', 'quel', 'quelle', 'quels', 'quelles',
+    'est', 'sont', 'peut', 'le', 'la', 'les', 'un', 'une', 'des', 'pour', 'avec', 'dans',
+    // Spanish
+    'qué', 'cómo', 'por', 'cuándo', 'dónde', 'quién', 'cuál', 'cuáles', 'cuánto',
+    'es', 'son', 'puede', 'el', 'los', 'las', 'una', 'unos', 'para', 'con',
+    // Italian
+    'che', 'cosa', 'come', 'perché', 'quando', 'dove', 'chi', 'quale', 'quali', 'quanto',
+    'è', 'sono', 'può', 'il', 'lo', 'gli', 'una', 'per', 'con', 'nel',
+    // Polish
+    'co', 'jak', 'dlaczego', 'kiedy', 'gdzie', 'kto', 'który', 'która', 'które', 'ile',
+    'jest', 'są', 'może', 'oraz', 'dla', 'przy',
+    // Ukrainian
+    'що', 'як', 'чому', 'коли', 'де', 'хто', 'який', 'яка', 'які', 'скільки',
+    'є', 'може', 'для', 'при', 'або',
+    // Dutch
+    'wat', 'hoe', 'waarom', 'wanneer', 'waar', 'wie', 'welke', 'welk', 'hoeveel',
+    'het', 'een', 'voor', 'met', 'van',
+    // Portuguese
+    'que', 'como', 'porquê', 'quando', 'onde', 'quem', 'qual', 'quais', 'quanto',
+    'são', 'pode', 'os', 'as', 'uma', 'para', 'com', 'dos',
   ];
 
   constructor(supabaseUrl: string, supabaseKey: string, openRouterKey: string) {
@@ -211,7 +232,7 @@ export class SupabaseService {
       // Generate embedding for the extracted keywords
       const embedding = await this.generateEmbedding(searchQuery);
 
-      // Search for similar documents with lower threshold for better recall
+      // Fetch candidates with a recall floor, then apply precision gates below.
       const results = await this.searchSimilarDocuments(embedding, 5, 0.55);
 
       if (results.length === 0) {
@@ -219,17 +240,28 @@ export class SupabaseService {
         return null;
       }
 
-      // Take the best match
       const bestMatch = results[0];
-      logger.debug(`Found answer with similarity ${bestMatch.similarity.toFixed(3)} for: "${searchQuery}"`);
 
-      // Clean and truncate the answer
-      let answer = bestMatch.content.trim();
-
-      // If answer is too long, take first meaningful portion
-      if (answer.length > 1000) {
-        answer = answer.substring(0, 1000) + '...';
+      // Precision gating (cosine on text-embedding-3-small):
+      //   >= 0.72       → accept directly
+      //   0.60 - 0.72   → accept only if an LLM judge confirms the chunk answers it
+      //   < 0.60        → reject (Perplexity fallback will handle it)
+      let accepted = false;
+      if (bestMatch.similarity >= 0.72) {
+        accepted = true;
+      } else if (bestMatch.similarity >= 0.60) {
+        accepted = await this.verifyChunkAnswers(question, bestMatch.content).catch(() => false);
       }
+
+      if (!accepted) {
+        logger.debug(`Rejected best match (sim ${bestMatch.similarity.toFixed(3)}) for: "${searchQuery}" — falling back`);
+        return null;
+      }
+
+      logger.debug(`Accepted answer (sim ${bestMatch.similarity.toFixed(3)}) for: "${searchQuery}"`);
+
+      // Truncate on a sentence boundary so we never cut a fact in half
+      const answer = SupabaseService.truncateAtSentence(bestMatch.content.trim(), 1000);
 
       return {
         question,
@@ -240,6 +272,63 @@ export class SupabaseService {
     } catch (error) {
       logger.error(`Failed to find answer for question: ${question.substring(0, 50)}...`, { error });
       return null;
+    }
+  }
+
+  /** Truncate text at the last sentence boundary before maxChars (no mid-fact cuts). */
+  private static truncateAtSentence(text: string, maxChars: number): string {
+    if (text.length <= maxChars) return text;
+    const slice = text.slice(0, maxChars);
+    const boundary = Math.max(
+      slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '),
+      slice.lastIndexOf('.\n'), slice.lastIndexOf('。')
+    );
+    if (boundary > maxChars * 0.5) return slice.slice(0, boundary + 1).trim();
+    return slice.trim() + '…';
+  }
+
+  /** Cheap LLM relevance judge for borderline retrieval matches. Returns true if the chunk answers the question. */
+  private async verifyChunkAnswers(question: string, chunk: string): Promise<boolean> {
+    const snippet = chunk.length > 800 ? chunk.slice(0, 800) : chunk;
+    const response = await axios.post<{ choices?: Array<{ message?: { content?: string } }> }>(
+      'https://openrouter.ai/api/v1/chat/completions',
+      {
+        model: 'openai/gpt-4.1-mini',
+        messages: [
+          { role: 'system', content: 'You judge retrieval relevance. Reply with ONLY "yes" or "no".' },
+          { role: 'user', content: `Does the TEXT directly contain a concrete, factual answer to the QUESTION (specific data, not vaguely related)?\n\nQUESTION: ${question}\n\nTEXT: ${snippet}` },
+        ],
+        temperature: 0,
+        max_tokens: 3,
+      },
+      {
+        headers: { 'Authorization': `Bearer ${this.openRouterKey}`, 'Content-Type': 'application/json' },
+        timeout: 20000,
+      }
+    );
+    const out = (response.data?.choices?.[0]?.message?.content || '').toLowerCase();
+    return out.includes('yes');
+  }
+
+  /** Quality gate for self-learning: only store answers that carry concrete, factual signal. */
+  private static isStorableAnswer(answer: string): boolean {
+    const a = answer.trim();
+    const words = a.split(/\s+/).length;
+    if (words < 8 || words > 220) return false;
+    // Require at least one concrete signal: a number or a proper-noun-like token.
+    const hasNumber = /\d/.test(a);
+    const hasProperNoun = /\p{Lu}\p{L}{3,}/u.test(a);
+    return hasNumber || hasProperNoun;
+  }
+
+  /** Dedup gate: true if a near-identical question/answer is already in the knowledge base. */
+  private async isDuplicateQuestion(question: string): Promise<boolean> {
+    try {
+      const emb = await this.generateEmbedding(this.extractSearchQuery(question));
+      const hits = await this.searchSimilarDocuments(emb, 1, 0.92);
+      return hits.length > 0;
+    } catch {
+      return false; // never block storing on a dedup error
     }
   }
 
@@ -392,7 +481,7 @@ export class SupabaseService {
   /**
    * Store text chunks with embeddings in Supabase DataBaseChunks table
    */
-  async storeChunks(chunks: Array<{ content: string; metadata: { URL: string } }>, onLog?: LogCallback): Promise<number> {
+  async storeChunks(chunks: Array<{ content: string; metadata: { URL: string; storedAt?: string } }>, onLog?: LogCallback): Promise<number> {
     let storedCount = 0;
 
     for (const chunk of chunks) {
@@ -520,17 +609,25 @@ Rules:
         return null;
       }
 
-      // Self-learning: store the answer in Supabase for future direct lookups
+      // Self-learning: store the answer for future reuse — but only if it passes a
+      // quality gate AND isn't a near-duplicate of something already stored. This
+      // stops hallucinated or vague answers from polluting the knowledge base.
       try {
-        await onLog?.('thinking', `💾 Storing answer in knowledge base for future reuse...`);
-        const stored = await this.storeChunks([
-          {
-            content: `Q: ${question}\nA: ${perplexityAnswer}`,
-            metadata: { URL: 'perplexity-ai-research' },
-          },
-        ]);
-        if (stored > 0) {
-          await onLog?.('thinking', `💾 Answer stored in Supabase for self-learning`);
+        if (!SupabaseService.isStorableAnswer(perplexityAnswer)) {
+          await onLog?.('thinking', '↩️ Answer too vague/generic — not stored to knowledge base');
+        } else if (await this.isDuplicateQuestion(question)) {
+          await onLog?.('thinking', '↩️ Similar answer already in knowledge base — skipping store');
+        } else {
+          await onLog?.('thinking', `💾 Storing answer in knowledge base for future reuse...`);
+          const stored = await this.storeChunks([
+            {
+              content: `Q: ${question}\nA: ${perplexityAnswer}`,
+              metadata: { URL: 'perplexity-ai-research', storedAt: new Date().toISOString() },
+            },
+          ]);
+          if (stored > 0) {
+            await onLog?.('thinking', `💾 Answer stored in Supabase for self-learning`);
+          }
         }
       } catch (storeError) {
         // Non-fatal: answer was found but couldn't be stored
