@@ -640,6 +640,7 @@ ${block.answeredQuestions!.map((aq, i) => `${i + 1}. ${aq.question}
    ${aq.source ? `Source: ${aq.source}` : ''}`).join('\n')}
 
 You MUST incorporate these facts naturally into the text. These are verified information from reliable sources.
+FACT FIDELITY (critical): copy every number, percentage, price, date, proper name, law reference and study name EXACTLY as written above. You may rephrase the surrounding sentence, but NEVER alter, round, approximate, or invent a value. If a fact is not listed above, do NOT state it as a specific figure — write qualitatively instead.
 When a fact has a Source, CITE IT as plain text in the article (NOT a hyperlink — just the domain name or site name).
 Examples: "laut ug-gwc.de", "gemäß Angaben von ghostwriter-texte.de", "according to example.com".
 This adds credibility and helps the reader verify the information. Use the short domain name, not the full URL path.
@@ -814,7 +815,10 @@ CRITICAL RULES:
    - It is OK to split multi-word keywords across the sentence if more natural
 6. Do NOT add the heading — just write the content for this section.
 7. NO REPETITION: Each paragraph must introduce NEW information or a new angle. Never restate the same idea in different words. If you've already said it — move on.
-8. MAIN KEYWORD: provided for CONTEXT ONLY. Do NOT force it into text. Prefer synonyms or not using it at all. FORBIDDEN: "when you search for [keyword]...", keyword in quotes, keyword as a search term.${typeRules}`;
+8. MAIN KEYWORD: provided for CONTEXT ONLY. Do NOT force it into text. Prefer synonyms or not using it at all. FORBIDDEN: "when you search for [keyword]...", keyword in quotes, keyword as a search term.
+9. SOUND HUMAN — BANNED AI TELLS. Never use these crutch phrases (in ${langName} or any language): "it's important to note", "it's worth noting", "in today's world", "in the world of", "when it comes to", "navigating the", "delve into", "a testament to", "plays a crucial/vital/key role", "at the end of the day", "that being said". Avoid stacking connectors like "Moreover", "Furthermore", "Additionally", "In addition" at the start of sentences — use them at most once in the whole section, and prefer natural flow over formal scaffolding.
+10. RHYTHM (burstiness): vary sentence length deliberately — mix short, punchy sentences with longer ones. Do NOT make every paragraph the same length. Real writing is uneven; uniform 2-3 sentence paragraphs read like a machine.
+11. VOICE: write with the confidence of someone who actually knows this field. Take a clear position where the topic allows it instead of hedging everything with "may", "might", "could", "can be". State things plainly. A concrete, specific claim beats a vague balanced one.${typeRules}`;
 
     let userPrompt = ``;
 
@@ -1476,9 +1480,9 @@ Return ONLY the updated paragraph:`;
 
       let typeCheckRules = '';
       if (articleType === 'informational') {
-        typeCheckRules = '\n6. COMMERCIAL CONTAMINATION - flag ANY commercial content, pricing, selling language in INFORMATIONAL article';
+        typeCheckRules = '\n7. COMMERCIAL CONTAMINATION - flag ANY commercial content, pricing, selling language in INFORMATIONAL article';
       } else if (articleType === 'commercial') {
-        typeCheckRules = '\n6. MISSING COMMERCIAL ELEMENTS - note if pricing/CTA is missing in COMMERCIAL article';
+        typeCheckRules = '\n7. MISSING COMMERCIAL ELEMENTS - note if pricing/CTA is missing in COMMERCIAL article';
       }
 
       let styleCheckRules = '';
@@ -1494,7 +1498,8 @@ Check ONLY for SERIOUS problems:
 2. CLEAR REPETITIONS - the SAME idea stated twice in DIFFERENT blocks (not just similar topics). Within a single block, minor rephrasing is fine.
 3. OBVIOUS FILLER - entire sentences that add zero information (e.g. "In this section we will discuss..."). Short transitional phrases are NOT filler.
 4. FABRICATED CLAIMS - invented numbers, statistics, or counts that the AI clearly made up (e.g. "34 Kriterien" but only 20 listed). EXCEPTION: Data from the AUTHOR'S INSTRUCTIONS or VERIFIED RESEARCH FACTS below is real and verified — do NOT flag it as fabricated.
-5. CONTENT DEPTH - flag blocks that are pure filler with zero concrete information. Each section should give the reader something specific: a fact, an insight, a practical recommendation, a comparison. Blocks that just restate the heading in different words or say generic truths everyone already knows are a PROBLEM. The reader must LEARN something or get a clear TAKEAWAY. This applies to ALL blocks INCLUDING blocks with links — links don't excuse empty content.${typeCheckRules}${styleCheckRules}
+5. CONTENT DEPTH - flag blocks that are pure filler with zero concrete information. Each section should give the reader something specific: a fact, an insight, a practical recommendation, a comparison. Blocks that just restate the heading in different words or say generic truths everyone already knows are a PROBLEM. The reader must LEARN something or get a clear TAKEAWAY. This applies to ALL blocks INCLUDING blocks with links — links don't excuse empty content.
+6. AI TELLS - flag blocks that read like a machine wrote them: crutch phrases ("it's important to note", "it's worth noting", "in today's world", "when it comes to", "plays a crucial/vital/key role", "delve into", "a testament to"), connector-stacking (several sentences in a row starting with "Moreover"/"Furthermore"/"Additionally"), constant hedging ("may", "might", "could" on every claim), or robotic uniformity (every paragraph the same length with no short sentences). Only flag when it's clearly noticeable.${typeCheckRules}${styleCheckRules}
 
 IMPORTANT:
 - Lists and tables are GOOD — they show expertise. Do NOT flag them as problems.
@@ -1764,6 +1769,82 @@ Return the improved content:`;
       logger.error(`Failed to fix block ${block.id}`, { error });
       // Return original content on error
       return block.content;
+    }
+  }
+
+  /**
+   * Final consistency & polish pass over the WHOLE article.
+   * The article is written block-by-block, so blocks can contradict each other
+   * (e.g. a price stated differently in two sections) and read "glued together".
+   * This single pass scans all blocks at once and returns surgical edits to:
+   *  - fix factual/numeric contradictions between blocks (align to verified facts)
+   *  - smooth transitions so sections connect instead of feeling disjointed
+   *  - remove cross-block repetition and unify terminology
+   * Returns ONLY the blocks that changed. Links are preserved verbatim; the caller
+   * additionally verifies link survival before applying.
+   */
+  async polishAndReconcile(
+    blocks: Array<{ id: number; type: string; heading: string; content: string }>,
+    verifiedFacts: Array<{ blockId: number; facts: string[] }>,
+    language: string,
+    articleType: string = 'informational',
+    comment?: string
+  ): Promise<Array<{ blockId: number; content: string }>> {
+    const languageNames: Record<string, string> = {
+      en: 'English', de: 'German', ru: 'Russian', fr: 'French', es: 'Spanish',
+      it: 'Italian', pl: 'Polish', uk: 'Ukrainian', nl: 'Dutch', pt: 'Portuguese',
+    };
+    const langName = languageNames[language] || 'English';
+
+    const articleWithIds = blocks
+      .filter(b => b.content && b.type !== 'h1')
+      .map(b => `[BLOCK ${b.id}] ${b.type.toUpperCase()}: ${b.heading}\n${b.content}`)
+      .join('\n\n---\n\n');
+
+    const factsSection = verifiedFacts
+      .filter(f => f.facts.length > 0)
+      .map(f => `[Block ${f.blockId}] ${f.facts.join('; ')}`)
+      .join('\n');
+
+    const systemPrompt = `You are the final editor of a ${langName} article that was written one section at a time. Your job is to make the WHOLE piece read as one coherent article written by a single expert — not stitched-together fragments.
+
+Make ONLY surgical edits. Do NOT rewrite sections wholesale and do NOT change their length by more than ~15%.
+
+Fix these whole-article problems:
+1. CONTRADICTIONS — the same fact stated differently across sections (a price, number, percentage, date, name, definition). Make them consistent everywhere. If a value appears in the VERIFIED FACTS below, align ALL sections to that value. If it's not verified, pick the most plausible single value and use it consistently.
+2. DISJOINTED FLOW — sections that start abruptly with no connection to what came before. Add light connective phrasing at section openings so the article flows. Do NOT add filler — one natural transition sentence at most.
+3. CROSS-SECTION REPETITION — the same idea/explanation appearing in two sections. Keep the stronger instance, trim the weaker one to a brief reference.
+4. TERMINOLOGY DRIFT — the same concept called different names in different sections. Standardize on one term.
+
+HARD RULES:
+- PRESERVE every markdown link [text](url) EXACTLY — never drop, alter, or move a URL.
+- Preserve all verified numbers/names/dates — never invent or change a figure.
+- Keep each section in ${langName}, same tone, same formatting (lists/tables/bold stay).
+- Do NOT touch sections that are already fine.
+${comment ? `\nAUTHOR'S INSTRUCTIONS (must keep respecting):\n${comment}\n` : ''}
+Return ONLY a JSON array of the sections you changed, each with its FULL new content:
+[{"blockId": <number>, "content": "<full revised section markdown>"}]
+If nothing needs changing, return []. Output ONLY valid JSON, no other text.`;
+
+    const userPrompt = `ARTICLE TYPE: ${articleType.toUpperCase()}${factsSection ? `\n\nVERIFIED FACTS (authoritative — align all sections to these):\n${factsSection}` : ''}
+
+=== FULL ARTICLE ===
+${articleWithIds}
+
+Return the JSON array of changed sections only.`;
+
+    try {
+      const response = await this.chat(systemPrompt, userPrompt, 0.3);
+      const cleaned = response.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((p): p is { blockId: number; content: string } =>
+          p && typeof p.blockId === 'number' && typeof p.content === 'string' && p.content.trim().length > 0)
+        .map(p => ({ blockId: p.blockId, content: p.content }));
+    } catch (error) {
+      logger.warn(`polishAndReconcile failed: ${error instanceof Error ? error.message : 'Unknown'}`);
+      return [];
     }
   }
 

@@ -1796,6 +1796,48 @@ export const startQueueProcessor = () => {
           await addLog(generationId, 'info', `✅ All quality checks passed! Article is ready.`);
         }
 
+        // ── Final consistency & polish pass (whole-article) ──
+        // Fixes cross-block contradictions, smooths transitions, removes repetition.
+        // Surgical edits only; link survival is verified before applying each change.
+        try {
+          await updateProgress(generationId, GenerationStatus.REVIEWING_ARTICLE, calcProgress(7, 0.85));
+          await addLog(generationId, 'info', '🧩 Final consistency & polish pass (whole article)...');
+
+          const polishVerifiedFacts = reviewedBlocks
+            .filter(b => b.answeredQuestions && b.answeredQuestions.length > 0)
+            .map(b => ({ blockId: b.id, facts: b.answeredQuestions!.map(aq => `${aq.question} → ${aq.answer}`) }));
+
+          const changes = await openRouterForReview.polishAndReconcile(
+            reviewedBlocks.map(b => ({ id: b.id, type: b.type, heading: b.heading, content: b.content || '' })),
+            polishVerifiedFacts,
+            generation.config.language,
+            generation.config.articleType || 'informational',
+            generation.config.comment
+          );
+
+          let applied = 0;
+          let skippedForLinks = 0;
+          for (const change of changes) {
+            const idx = reviewedBlocks.findIndex(b => b.id === change.blockId);
+            if (idx === -1 || !reviewedBlocks[idx].content) continue;
+            const original = reviewedBlocks[idx].content!;
+            // Verify every link URL in the original survives in the revised content
+            const urls = [...original.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)].map(m => m[1]);
+            const allLinksSurvive = urls.every(u => change.content.includes(u));
+            if (!allLinksSurvive) { skippedForLinks++; continue; }
+            reviewedBlocks[idx].content = change.content;
+            applied++;
+          }
+
+          if (applied > 0) {
+            await Generation.findByIdAndUpdate(generationId, { articleBlocks: reviewedBlocks });
+            emitBlocks(generationId, reviewedBlocks);
+          }
+          await addLog(generationId, 'info', `🧩 Polish pass: ${applied} section(s) reconciled${skippedForLinks > 0 ? `, ${skippedForLinks} skipped to protect links` : ''}`);
+        } catch (error) {
+          await addLog(generationId, 'warn', `⚠️ Consistency pass failed (non-critical): ${error instanceof Error ? error.message : 'Unknown'}`);
+        }
+
         // Assemble final article
         let finalReviewedArticle = '';
         for (const block of reviewedBlocks) {
