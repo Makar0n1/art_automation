@@ -725,12 +725,12 @@ QUALITY RULES:
           }
 
           blockTypeInstructions = `Write ${estimatedWords}-${hardCeiling} words for this section. HARD MAXIMUM: ${hardCeiling} words. Going over is WORSE than being too brief.
-- Start with 1-2 paragraphs of PROSE, then optionally add a short list or table if the content lends itself to it.
-- Start directly with content (heading is already defined).
+- Write in flowing PROSE by default. Do NOT use the "lead-in + colon + bullet list" template (see rule 3). Most sections should have no list at all.
+- Only use a list/table if this section is literally a parameter list (prices, named criteria, concrete steps) — otherwise dissolve any enumeration into prose.
+- Start directly with content (heading is already defined), and open differently from the previous sections.
 - Every sentence adds NEW information — no restating what was said before in this article.
 - Use LSI keywords with proper grammatical adaptation.
-- Use formatting that shows EXPERTISE: a short bullet list for practical items, a comparison table for data, bold for key terms. But always have prose too — never a section that is ONLY a list.
-${hasFactsFromResearch ? '- MUST include the verified facts provided above, integrated naturally.' : '- Write informatively but do NOT invent specific numbers, statistics, or research citations.'}${entityEnrichment}`;
+${hasFactsFromResearch ? '- MUST include the verified facts provided above, integrated naturally — keep every number/§/price exactly.' : '- Write informatively but do NOT invent specific numbers, statistics, or research citations.'}${entityEnrichment}`;
         }
         break;
 
@@ -787,11 +787,11 @@ ${comment}
     let typeRules = '';
     if (articleType === 'informational') {
       typeRules = `
-8. INFORMATIONAL ARTICLE: NO commercial content, NO pricing, NO selling, NO calls to buy
+16. INFORMATIONAL ARTICLE: NO commercial content, NO pricing, NO selling, NO calls to buy
 `;
     } else if (articleType === 'commercial') {
       typeRules = `
-8. COMMERCIAL ARTICLE: Include pricing info, comparisons, buying recommendations where relevant
+16. COMMERCIAL ARTICLE: Include pricing info, comparisons, buying recommendations where relevant
 `;
     }
 
@@ -800,15 +800,14 @@ ${styleRules}
 CRITICAL RULES:
 1. Write ONLY in ${langName}. Use natural phrasing that a native speaker would actually use — not textbook language, not robotic, not overly colloquial.
 2. Match the style and tone of the previous content for consistency.
-3. WRITING STYLE — EXPERT MIX:
-   - The foundation is PROSE PARAGRAPHS — flowing text that reads like a real article.
-   - BUT: vary formatting to show expertise and improve readability:
-     * Short bullet lists (3-6 items) when listing concrete things (criteria, steps, features, pros/cons)
-     * A comparison table when comparing 2-4 options side by side (prices, features, providers)
-     * Bold SPARINGLY — maximum 1-2 bold phrases per section, only for genuinely critical terms a reader must not miss. Do NOT bold decoratively, do NOT bold every keyword, do NOT bold phrases just because they sound important.
-     * Numbered lists for step-by-step processes
-   - BALANCE: each section should have at least 1-2 paragraphs of prose. A section can ALSO include a list or table, but never ONLY a list.
-   - Aim for variety across sections: if one section is pure prose, the next might have a short list or table. This keeps readers engaged.
+3. STRUCTURE — PROSE FIRST (critical for sounding human):
+   - The DEFAULT is flowing prose (Fließtext) — real paragraphs, not scaffolding.
+   - NEVER use the pattern "lead-in sentence + colon + bullet list". That "paragraph → colon → bullets" template is the #1 sign a machine wrote the text. Avoid it.
+   - Use a bulleted or numbered list ONLY when the content is a genuine parameter list (prices, named criteria, concrete sequential steps). For everything else, DISSOLVE the enumeration into prose — e.g. "Erstens …, zweitens …, außerdem …" or simply inside a sentence with commas/semicolons. Most sections must contain NO list at all; never more than one list in a section.
+   - NEVER write bullets shaped as "**Bold label:** explanation" — that is an unmistakable ChatGPT signature. If you do list, write plain phrases with no bold colon-label.
+   - A comparison table is acceptable ONLY for real side-by-side data (2-4 options with concrete values).
+   - Bold AT MOST one phrase per section, often none. Never bold decoratively.
+   - Vary section length on purpose: one section may be two tight sentences, the next a full 8-line paragraph. Symmetry reads as machine-made.
 4. Do NOT invent statistics, numbers, percentages, research findings, or specific counts unless provided in VERIFIED FACTS. NEVER put invented numbers in headings (e.g. "34 Kriterien", "21 Tipps").
 5. KEYWORD INTEGRATION: Keywords and LSI phrases are given in BASE FORM. You MUST adapt them grammatically:
    - Add correct articles, prepositions, case endings as required by ${langName} grammar
@@ -820,7 +819,11 @@ CRITICAL RULES:
 8. MAIN KEYWORD: provided for CONTEXT ONLY. Do NOT force it into text. Prefer synonyms or not using it at all. FORBIDDEN: "when you search for [keyword]...", keyword in quotes, keyword as a search term.
 9. SOUND HUMAN — BANNED AI TELLS. Never use these crutch phrases (in ${langName} or any language): "it's important to note", "it's worth noting", "in today's world", "in the world of", "when it comes to", "navigating the", "delve into", "a testament to", "plays a crucial/vital/key role", "at the end of the day", "that being said". Avoid stacking connectors like "Moreover", "Furthermore", "Additionally", "In addition" at the start of sentences — use them at most once in the whole section, and prefer natural flow over formal scaffolding.
 10. RHYTHM (burstiness): vary sentence length deliberately — mix short, punchy sentences with longer ones. Do NOT make every paragraph the same length. Real writing is uneven; uniform 2-3 sentence paragraphs read like a machine.
-11. VOICE: write with the confidence of someone who actually knows this field. Take a clear position where the topic allows it instead of hedging everything with "may", "might", "could", "can be". State things plainly. A concrete, specific claim beats a vague balanced one.${typeRules}`;
+11. VOICE: write with the confidence of someone who actually knows this field. Take a clear position where the topic allows it instead of hedging everything with "may", "might", "could", "can be". State things plainly. A concrete, specific claim beats a vague balanced one.
+12. NO REFLEXIVE TRIPLETS: LLMs compulsively group things in threes ("Sprache, Stil und Form"; "Thema, Recherche, Gliederung"). Break the habit — sometimes two items, sometimes four, sometimes one. At most one triplet in this section, ideally none.
+13. NO APHORISTIC ENDINGS: do NOT close the section with a neat moral or punchy one-liner ("Wer früh plant, spart doppelt"). End most sections on a plain, on-topic sentence. Save any rhetorical flourish for the article's conclusion, not the end of every section.
+14. HUMAN ROUGHNESS & VARIED OPENINGS: write like an uneven human — occasionally open a sentence with a conjunction (Und/Aber/Denn), allow a brief aside or caveat ("Klingt theoretisch — ist es auch, bis die erste Deadline kommt."), follow a long sentence with a clipped three-word one. And look at the ARTICLE SO FAR: do NOT begin this section the way previous sections began (avoid reflexive openers like "Wer …", "Das …", "Entscheidend ist …").
+15. KEEP THE FACTS SHARP: when you dissolve a list into prose, preserve every concrete value — numbers, § law references, prices, names — exactly. Specificity is what makes the text expert; never blur it into generic phrasing.${typeRules}`;
 
     let userPrompt = ``;
 
@@ -1775,15 +1778,15 @@ Return the improved content:`;
   }
 
   /**
-   * Final consistency & polish pass over the WHOLE article.
-   * The article is written block-by-block, so blocks can contradict each other
-   * (e.g. a price stated differently in two sections) and read "glued together".
-   * This single pass scans all blocks at once and returns surgical edits to:
-   *  - fix factual/numeric contradictions between blocks (align to verified facts)
-   *  - smooth transitions so sections connect instead of feeling disjointed
-   *  - remove cross-block repetition and unify terminology
-   * Returns ONLY the blocks that changed. Links are preserved verbatim; the caller
-   * additionally verifies link survival before applying.
+   * Final human-editor pass over the WHOLE article. Two mandates:
+   *  A) Coherence — fix cross-block contradictions (align to verified facts),
+   *     smooth transitions, remove repetition, unify terminology.
+   *  B) De-AI — strip the structural fingerprints that expose machine writing:
+   *     the "paragraph → colon → bullets" template, "**Bold:** explanation"
+   *     bullets, reflexive triplets, aphoristic section endings, identical
+   *     openings; add light human roughness.
+   * Returns ONLY the blocks that changed. Facts/keywords/links must be preserved;
+   * the caller additionally verifies link survival before applying each change.
    */
   async polishAndReconcile(
     blocks: Array<{ id: number; type: string; heading: string; content: string }>,
@@ -1808,21 +1811,29 @@ Return the improved content:`;
       .map(f => `[Block ${f.blockId}] ${f.facts.join('; ')}`)
       .join('\n');
 
-    const systemPrompt = `You are the final editor of a ${langName} article that was written one section at a time. Your job is to make the WHOLE piece read as one coherent article written by a single expert — not stitched-together fragments.
+    const systemPrompt = `You are the final editor of a ${langName} article that was written one section at a time by an AI. You have two jobs: (1) make it read as ONE coherent piece by a single human expert, and (2) strip the structural tells that expose it as machine-written. A native editor and AI-detectors (GPTZero, Originality.ai) must NOT flag it as machine-made.
 
-Make ONLY surgical edits. Do NOT rewrite sections wholesale and do NOT change their length by more than ~15%.
+Make targeted edits — keep each section's facts and roughly its length, never pad.
 
-Fix these whole-article problems:
-1. CONTRADICTIONS — the same fact stated differently across sections (a price, number, percentage, date, name, definition). Make them consistent everywhere. If a value appears in the VERIFIED FACTS below, align ALL sections to that value. If it's not verified, pick the most plausible single value and use it consistently.
-2. DISJOINTED FLOW — sections that start abruptly with no connection to what came before. Add light connective phrasing at section openings so the article flows. Do NOT add filler — one natural transition sentence at most.
-3. CROSS-SECTION REPETITION — the same idea/explanation appearing in two sections. Keep the stronger instance, trim the weaker one to a brief reference.
-4. TERMINOLOGY DRIFT — the same concept called different names in different sections. Standardize on one term.
+PART A — COHERENCE:
+1. CONTRADICTIONS — the same fact stated differently across sections (price, number, %, date, name, definition). Make it consistent everywhere; align to the VERIFIED FACTS below when present, otherwise pick one plausible value and use it throughout.
+2. DISJOINTED FLOW — sections that start abruptly. Add at most ONE light transition sentence so the article flows. No filler.
+3. CROSS-SECTION REPETITION — the same idea in two sections: keep the stronger instance, trim the weaker to a brief reference.
+4. TERMINOLOGY DRIFT — the same concept named differently across sections: standardize on one term.
+
+PART B — REMOVE AI FINGERPRINTS (this is the priority):
+5. KILL THE "paragraph → colon → bullet list" TEMPLATE — it is the #1 tell. Across the WHOLE article keep at most ONE bullet list per 2-3 H2 sections, and only where it is a real parameter list (prices, named criteria, concrete steps). Convert every other list into flowing prose ("Erstens …, zweitens …, außerdem …", or fold it into sentences). When you de-list, PRESERVE every number/§/price/name.
+6. DELETE "**Bold label:** explanation" bullets entirely — rewrite them as plain prose sentences with no bold colon-label.
+7. BREAK REFLEXIVE TRIPLETS (groups of three, e.g. "Sprache, Stil und Form"). Leave at most one or two in the whole article; rewrite the rest as two or four items or fold into a sentence.
+8. STRIP APHORISTIC SECTION ENDINGS ("Wer früh plant, spart doppelt", "…, der zählt"). Keep at most ONE in the whole article (only the conclusion may keep a flourish); end other sections on a plain, on-topic sentence.
+9. VARY OPENINGS — no two adjacent sections or paragraphs may start with the same construction (repeated "Wer …", "Das …", "Entscheidend ist …"). Rewrite the opener where they collide.
+10. LIGHT HUMAN ROUGHNESS — where a section is suspiciously smooth, add a touch of unevenness: an occasional sentence opening with Und/Aber/Denn, a brief aside or caveat, a long sentence followed by a clipped three-word one. Subtle, not gimmicky.
 
 HARD RULES:
-- PRESERVE every markdown link [text](url) EXACTLY — never drop, alter, or move a URL.
-- Preserve all verified numbers/names/dates — never invent or change a figure.
-- Keep each section in ${langName}, same tone, same formatting (lists/tables/bold stay).
-- Do NOT touch sections that are already fine.
+- PRESERVE every markdown link [text](url) EXACTLY — never drop, alter or move a URL or its anchor text.
+- PRESERVE all keywords and every concrete fact (numbers, § references, prices, names) — never invent or change a figure.
+- Keep everything in ${langName}; keep idiomatic native phrasing; do NOT introduce typos or grammar errors. The goal is naturalness, not fake illiteracy.
+- Only return sections you actually changed.
 ${comment ? `\nAUTHOR'S INSTRUCTIONS (must keep respecting):\n${comment}\n` : ''}
 Return ONLY a JSON array of the sections you changed, each with its FULL new content:
 [{"blockId": <number>, "content": "<full revised section markdown>"}]
@@ -1836,7 +1847,7 @@ ${articleWithIds}
 Return the JSON array of changed sections only.`;
 
     try {
-      const response = await this.chat(systemPrompt, userPrompt, 0.3);
+      const response = await this.chat(systemPrompt, userPrompt, 0.4);
       const cleaned = response.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
       const parsed = JSON.parse(cleaned);
       if (!Array.isArray(parsed)) return [];

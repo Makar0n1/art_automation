@@ -1819,12 +1819,14 @@ export const startQueueProcessor = () => {
           await addLog(generationId, 'info', `✅ All quality checks passed! Article is ready.`);
         }
 
-        // ── Final consistency & polish pass (whole-article) ──
-        // Fixes cross-block contradictions, smooths transitions, removes repetition.
-        // Surgical edits only; link survival is verified before applying each change.
+        // ── Final human-editor pass (whole-article) ──
+        // A) Coherence: fix cross-block contradictions, smooth transitions, cut repetition.
+        // B) De-AI: dissolve the "paragraph→colon→bullets" template, kill "**Bold:**"
+        //    bullets, break triplets, strip aphoristic endings, vary openings.
+        // Link survival is verified before applying each change.
         try {
           await updateProgress(generationId, GenerationStatus.REVIEWING_ARTICLE, calcProgress(7, 0.85));
-          await addLog(generationId, 'info', '🧩 Final consistency & polish pass (whole article)...');
+          await addLog(generationId, 'info', '🧩 Final human-editor pass (coherence + de-AI)...');
 
           const polishVerifiedFacts = reviewedBlocks
             .filter(b => b.answeredQuestions && b.answeredQuestions.length > 0)
@@ -1856,7 +1858,7 @@ export const startQueueProcessor = () => {
             await Generation.findByIdAndUpdate(generationId, { articleBlocks: reviewedBlocks });
             emitBlocks(generationId, reviewedBlocks);
           }
-          await addLog(generationId, 'info', `🧩 Polish pass: ${applied} section(s) reconciled${skippedForLinks > 0 ? `, ${skippedForLinks} skipped to protect links` : ''}`);
+          await addLog(generationId, 'info', `🧩 Human-editor pass: ${applied} section(s) edited${skippedForLinks > 0 ? `, ${skippedForLinks} skipped to protect links` : ''}`);
         } catch (error) {
           await addLog(generationId, 'warn', `⚠️ Consistency pass failed (non-critical): ${error instanceof Error ? error.message : 'Unknown'}`);
         }
