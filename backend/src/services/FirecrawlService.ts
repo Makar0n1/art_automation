@@ -38,7 +38,8 @@ interface FirecrawlScrapeResult {
 export class FirecrawlService {
   private client: AxiosInstance;
   private apiKey: string;
-  private baseUrl = 'https://api.firecrawl.dev/v1';
+  // v1 was removed by Firecrawl (HTTP 410 ENDPOINT_REMOVED) — v2 only
+  private baseUrl = 'https://api.firecrawl.dev/v2';
 
   constructor(apiKey: string) {
     this.apiKey = apiKey;
@@ -72,7 +73,8 @@ export class FirecrawlService {
         if (error.response?.status === 402) {
           return { isValid: false, error: 'Insufficient credits' };
         }
-        return { isValid: false, error: error.message };
+        const apiError = error.response?.data?.error;
+        return { isValid: false, error: apiError ? `${error.message}: ${apiError}` : error.message };
       }
       return { isValid: false, error: 'Connection error' };
     }
@@ -91,23 +93,25 @@ export class FirecrawlService {
     try {
       logger.info(`Searching for keyword: "${keyword}" in ${region}/${language}`);
 
+      // v2: no `lang` param; `country` is an ISO code (e.g. "DE").
+      // No scrapeOptions — we scrape each URL separately in fetchSerpResults,
+      // so scraping inside search would only double the credit cost.
       const response = await this.client.post('/search', {
         query: keyword,
         limit,
-        lang: language,
-        country: region,
-        scrapeOptions: {
-          formats: ['markdown'],
-        },
+        sources: ['web'],
+        country: (region.split('-').pop() || region).toUpperCase(),
       });
 
-      if (!response.data?.data) {
-        logger.warn('No search results returned');
+      // v2 response: { data: { web: [...] } } (v1 was { data: [...] })
+      const webResults = response.data?.data?.web;
+      if (!Array.isArray(webResults) || webResults.length === 0) {
+        logger.warn('No search results returned', { keyword, language });
         return [];
       }
 
       // Transform results
-      const results: FirecrawlSearchResult[] = response.data.data.map(
+      const results: FirecrawlSearchResult[] = webResults.map(
         (item: { url: string; title?: string; description?: string }, index: number) => ({
           url: item.url,
           title: item.title || `Result ${index + 1}`,
@@ -118,8 +122,9 @@ export class FirecrawlService {
       logger.info(`Found ${results.length} search results`);
       return results;
     } catch (error) {
-      logger.error('Search failed', { error, keyword });
-      throw new Error(`Search failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const apiError = axios.isAxiosError(error) ? error.response?.data?.error : undefined;
+      logger.error('Search failed', { error: apiError || error, keyword });
+      throw new Error(`Search failed: ${error instanceof Error ? error.message : 'Unknown error'}${apiError ? ` (${apiError})` : ''}`);
     }
   }
 
